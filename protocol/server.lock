@@ -1,0 +1,7 @@
+{
+  "protocol": "1.0",
+  "server_tag": null,
+  "image_digest": null,
+  "schema_path": "docs/ingest-v1.schema.json",
+  "note": "The rustybar server has no v1 endpoint yet. When a server tag has docs/ingest-v1.schema.json, set server_tag to that tag. Then scripts/check-schema.mjs compares the two copies."
+}
