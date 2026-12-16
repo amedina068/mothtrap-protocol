@@ -12,8 +12,18 @@ const KIB = 1024;
 const budgets = [
   { file: "browser/dist/index.js", limit: 8 * KIB, label: "@rustybar/browser (ESM)" },
   { file: "browser/dist/rustybar.iife.js", limit: 8 * KIB, label: "@rustybar/browser (IIFE)" },
-  { file: "vue/dist/index.js", limit: 2 * KIB, label: "@rustybar/vue (ESM, on top of the browser SDK)", optional: true },
-  { file: "vue/dist/inertia.js", limit: 1 * KIB, label: "@rustybar/vue/inertia (ESM)", optional: true },
+  {
+    file: "vue/dist/index.js",
+    limit: 2 * KIB,
+    label: "@rustybar/vue (ESM, on top of the browser SDK)",
+    optional: true,
+  },
+  {
+    file: "vue/dist/inertia.js",
+    limit: 1 * KIB,
+    label: "@rustybar/vue/inertia (ESM)",
+    optional: true,
+  },
 ];
 
 let failed = false;
