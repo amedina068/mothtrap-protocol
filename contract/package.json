@@ -1,0 +1,24 @@
+{
+  "name": "@rustybar/contract",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The reference ingest server and the contract suite of the rustybar SDKs.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "server": "node server/cli.mjs",
+    "test": "node --test server/test/",
+    "contract": "node runner/run.mjs"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "vue": "^3.5.47"
+  }
+}
