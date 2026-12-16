@@ -635,6 +635,15 @@ export function createReferenceServer(options = {}) {
         batch: null,
         status: null,
       };
+      // Keep a readable copy of the batch for the tests, also for a request
+      // that a fault or an early refusal answers.
+      try {
+        entry.batch = JSON.parse(
+          decodeBody(raw, req.headers["content-encoding"], MAX_DRAIN_BYTES).toString("utf8"),
+        );
+      } catch {
+        entry.batch = null;
+      }
       state.requests.push(entry);
       await handleIngest(req, res, url, entry);
       if (entry.dropped_response) res.socket?.destroy();
