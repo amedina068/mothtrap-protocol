@@ -1,0 +1,121 @@
+# Releases the SDKs from a tag on main. docs/RELEASING.md describes the steps.
+#
+#   php-v1.2.3  the PHP pair: split to the mirror repos, then Packagist reads them.
+#   js-v1.2.3   the JS packages: npm trusted publishing with provenance.
+#
+# Each publish job runs only when the owner turned it on with a repository
+# variable: PHP_MIRRORS_READY or NPM_PUBLISH_READY set to "true". Until then,
+# a tag runs the checks and publishes nothing.
+
+name: Release
+
+on:
+  push:
+    tags: ['php-v*', 'js-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  versions:
+    name: Versions match the tag
+    runs-on: ubuntu-latest
+    outputs:
+      language: ${{ steps.tag.outputs.language }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          language="${TAG%%-v*}"
+          version="${TAG#*-v}"
+          echo "language=${language}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Make sure that the tag is on main
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SHA" origin/main
+
+      - name: Make sure that each package has the version of the tag
+        run: node scripts/check-versions.mjs "${{ steps.tag.outputs.language }}" "${{ steps.tag.outputs.version }}"
+
+  php-tests:
+    name: PHP tests
+    needs: versions
+    if: needs.versions.outputs.language == 'php'
+    uses: ./.github/workflows/php.yml
+
+  js-tests:
+    name: JS tests
+    needs: versions
+    if: needs.versions.outputs.language == 'js'
+    uses: ./.github/workflows/js.yml
+
+  contract:
+    name: Contract suite
+    needs: versions
+    uses: ./.github/workflows/contract.yml
+
+  php-mirrors:
+    name: Split the PHP packages to the mirrors
+    needs: [versions, php-tests, contract]
+    if: needs.versions.outputs.language == 'php' && vars.PHP_MIRRORS_READY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Split and push to the mirrors
+        env:
+          MIRROR_TOKEN: ${{ secrets.RUSTYBAR_MIRROR_TOKEN }}
+        run: scripts/split-php.sh "${{ needs.versions.outputs.version }}" --push
+
+  npm-publish:
+    name: Publish the JS packages to npm
+    needs: [versions, js-tests, contract]
+    if: needs.versions.outputs.language == 'js' && vars.NPM_PUBLISH_READY == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+        working-directory: js
+
+      - name: Publish with provenance
+        # npm trusted publishing (OIDC). The repo has no npm token.
+        run: |
+          npm publish --workspace browser --provenance --access public
+          npm publish --workspace vue --provenance --access public
+        working-directory: js
