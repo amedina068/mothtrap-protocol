@@ -327,7 +327,26 @@ export function createReferenceServer(options = {}) {
 
     const fault = state.faults.shift();
     entry.fault = fault ?? null;
-    if (fault?.delayMs) await sleep(fault.delayMs);
+    if (fault) {
+      // Keep the batch of a faulted request, so that a check can read its ids.
+      try {
+        entry.batch = JSON.parse(
+          decodeBody(entry.raw, req.headers["content-encoding"], state.config.maxBodyBytes).toString("utf8"),
+        );
+      } catch {
+        entry.batch = null;
+      }
+    }
+    if (fault?.delayMs) {
+      const before = state;
+      await sleep(fault.delayMs);
+      // A reset or a client that went away ends the request here. Else the
+      // event of an old scenario lands in the state of the next one.
+      if (state !== before || req.socket.destroyed) {
+        res.destroy();
+        return;
+      }
+    }
     if (fault?.html) {
       entry.status = fault.status ?? 200;
       res.writeHead(entry.status, { ...cors, "content-type": "text/html" });

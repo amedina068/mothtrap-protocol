@@ -378,3 +378,21 @@ describe("the grouping model", () => {
     assert.equal(fingerprintOf(a), fingerprintOf(b));
   });
 });
+
+describe("faults and state", () => {
+  test("a faulted request keeps its batch in the record", async () => {
+    await control("faults", [{ status: 503, code: "cannot_store" }]);
+    await post(batch([{ type: "event", id: uuid(7), data: event() }]));
+    const [request] = await control("requests");
+    assert.equal(request.batch.items[0].id, uuid(7));
+  });
+
+  test("a delayed request does not store into the state after a reset", async () => {
+    await control("faults", [{ delayMs: 300 }]);
+    const pending = post(batch([{ type: "event", id: uuid(8), data: event() }])).catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await control("reset", {});
+    await pending;
+    assert.equal((await control("events")).length, 0);
+  });
+});
