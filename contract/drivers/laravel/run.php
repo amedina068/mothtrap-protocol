@@ -9,10 +9,17 @@ declare(strict_types=1);
 //   php contract/drivers/laravel/run.php laravel-12 exception_basic
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\Foundation\Application as Testbench;
 use Rustybar\Client;
 use Rustybar\Laravel\ClientFactory;
@@ -22,6 +29,32 @@ use Rustybar\Options;
 $driver = $argv[1] ?? '';
 $scenario = $argv[2] ?? '';
 require __DIR__.'/../'.basename($driver).'/vendor/autoload.php';
+
+final class FirstJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 1;
+
+    public function handle(): void
+    {
+        Rustybar::addBreadcrumb('first-job-crumb', 'app');
+
+        throw new RuntimeException('FirstJob failed');
+    }
+}
+
+final class SecondJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 1;
+
+    public function handle(): void
+    {
+        throw new RuntimeException('SecondJob failed');
+    }
+}
 
 function env_set(string $name, string $value): void
 {
@@ -70,6 +103,9 @@ Route::get('/contract/basic', static function (): never {
 Route::post('/contract/request', static function (): never {
     throw new RuntimeException('contract request');
 })->name('contract.request');
+Artisan::command('contract:fail', function (): never {
+    throw new RuntimeException('contract console_command');
+});
 
 function driver_http(Request $request): void
 {
@@ -208,6 +244,30 @@ $scenarios = [
         while (true) {
             $data[] = str_repeat('x', 1024 * 1024);
         }
+    },
+    'queue_job' => static function (): void {
+        Schema::create('jobs', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedTinyInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+        dispatch(new FirstJob());
+        dispatch(new SecondJob());
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--tries' => 1]);
+    },
+    'console_command' => static function (): void {
+        // The console kernel of Testbench throws the exception, where the
+        // kernel of an app reports it. The driver reports it, as the app does.
+        try {
+            app(ConsoleKernel::class)->call('contract:fail');
+        } catch (RuntimeException $error) {
+            app(ExceptionHandler::class)->report($error);
+        }
+        driver_flush();
     },
     'log_no_double' => static function (): void {
         report(new RuntimeException('contract log_no_double'));
