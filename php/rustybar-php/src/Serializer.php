@@ -95,7 +95,11 @@ final class Serializer
             return $value;
         }
         if (is_float($value)) {
-            return is_finite($value) ? $value : (string) $value;
+            return match (true) {
+                is_nan($value) => 'NAN',
+                is_infinite($value) => $value > 0 ? 'INF' : '-INF',
+                default => $value,
+            };
         }
         if (is_string($value)) {
             return self::cut($value, $this->maxString);
@@ -159,11 +163,11 @@ final class Serializer
         if ($value instanceof Throwable) {
             return sprintf('%s: %s', self::className($value), self::cut($value->getMessage(), $this->maxString));
         }
-        if ($this->path->contains($value)) {
+        if (isset($this->path[$value])) {
             return '[Recursion]';
         }
 
-        $this->path->attach($value);
+        $this->path[$value] = true;
         try {
             if ($value instanceof JsonSerializable) {
                 try {
@@ -180,7 +184,7 @@ final class Serializer
 
             return ['__class' => self::className($value)] + $this->serializeArray($properties, $depth);
         } finally {
-            $this->path->detach($value);
+            unset($this->path[$value]);
         }
     }
 }
