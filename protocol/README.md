@@ -30,7 +30,7 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 2. If `server_tag` is `null`, it only makes sure that the schema is valid JSON with the expected `$id`.
 3. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-Today `server_tag` is `null`, because the server has no v1 endpoint yet. The reference server in `contract/server` stands in for it.
+`server_tag` is `v0.4.0-beta.1`, the first rustybar release with the v1 endpoint. `image_digest` is the digest of its image. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 
 ## The OpenAPI document and the Postman collection
 
