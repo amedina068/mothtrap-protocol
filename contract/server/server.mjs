@@ -92,6 +92,29 @@ function compileValidators() {
   };
 }
 
+let sharedValidators;
+
+/**
+ * The schema errors of one batch: the errors of the batch shape and the
+ * errors of each event item. An empty list means that the batch is valid.
+ * The recording proxy of the real-server backend uses it, so that a check
+ * can read the schema errors on both backends.
+ */
+export function validateBatch(batch) {
+  sharedValidators ??= compileValidators();
+  const { batch: checkBatch, event: checkEvent } = sharedValidators;
+  checkBatch(batch);
+  const errors = (checkBatch.errors ?? []).filter((error) => !error.instancePath.startsWith("/items/"));
+  for (const [index, item] of (Array.isArray(batch?.items) ? batch.items : []).entries()) {
+    if (item?.type === "event" && isPlainObject(item.data) && !checkEvent(item.data)) {
+      errors.push(
+        ...checkEvent.errors.map((error) => ({ ...error, instancePath: `/items/${index}/data${error.instancePath}` })),
+      );
+    }
+  }
+  return errors;
+}
+
 function defaultConfig() {
   return {
     strict: true,
@@ -345,13 +368,14 @@ export function createReferenceServer(options = {}) {
     if (req.method === "OPTIONS") {
       entry.preflight = true;
       entry.status = 204;
-      res.writeHead(204, {
+      entry.response_headers = {
         "access-control-allow-origin": "*",
         "access-control-allow-methods": "POST, OPTIONS",
         "access-control-allow-headers":
           "authorization, content-type, content-encoding, rustybar-protocol",
         "access-control-max-age": "3600",
-      });
+      };
+      res.writeHead(204, entry.response_headers);
       res.end();
       return;
     }

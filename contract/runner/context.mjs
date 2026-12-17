@@ -14,7 +14,16 @@ export class Context {
     return new Context({ requests, events, issues, ...extra });
   }
 
-  constructor({ requests, events, issues, driver, output, release, environment }) {
+  constructor({ requests, events, issues, driver, output, release, environment, backend = "reference", stored = [] }) {
+    /** "reference" or "real". */
+    this.backend = backend;
+    /**
+     * The real-server backend only: what the server stored for each accepted
+     * event, in the order of `events`. Each entry is the `data` of
+     * GET /api/v1/projects/{project}/events/{event_id}: `issue`, `event`,
+     * `exceptions`, `breadcrumbs`, `tags`, `user`, `request` and `contexts`.
+     */
+    this.stored = stored;
     /** Each request that reached the ingest path, in order. */
     this.requests = requests;
     /** The POST requests only. */

@@ -8,4 +8,9 @@ export default {
     assert.equal(event.message.formatted, "Order 42 failed");
     assert.equal(event.message.template, "Order {order} failed");
   },
+  checkServer(ctx) {
+    const { event } = ctx.stored[0];
+    assert.equal(event.message, "Order 42 failed");
+    assert.equal(event.message_template, "Order {order} failed");
+  },
 };

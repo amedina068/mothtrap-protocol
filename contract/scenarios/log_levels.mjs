@@ -9,4 +9,8 @@ export default {
     const levels = ctx.eventData.map((event) => event.level).sort();
     assert.deepEqual(levels, [...LEVELS].sort());
   },
+  checkServer(ctx) {
+    const levels = ctx.stored.map((entry) => entry.event.level).sort();
+    assert.deepEqual(levels, [...LEVELS].sort(), "the stored levels");
+  },
 };

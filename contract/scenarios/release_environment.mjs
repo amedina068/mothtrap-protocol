@@ -8,4 +8,9 @@ export default {
     assert.equal(event.release, ctx.release);
     assert.equal(event.environment, ctx.environment);
   },
+  checkServer(ctx) {
+    const { event } = ctx.stored[0];
+    assert.equal(event.release, ctx.release);
+    assert.equal(event.environment, ctx.environment);
+  },
 };

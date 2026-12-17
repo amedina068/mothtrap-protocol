@@ -15,4 +15,10 @@ export default {
     const event = ctx.eventData[0];
     assert.ok(event.request?.body !== undefined, "the body policy 'always' sends the body");
   },
+  checkServer(ctx) {
+    const stored = JSON.stringify(ctx.stored);
+    for (const secret of SECRETS) {
+      assert.ok(!stored.includes(secret), `the server stored the secret ${secret}`);
+    }
+  },
 };
