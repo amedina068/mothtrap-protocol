@@ -700,7 +700,7 @@ The server repo gets `docs/ingest-v1.schema.json` (JSON Schema draft 2020-12). T
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/amedina068/rustybar-sdks/raw/main/protocol/ingest-v1.schema.json",
+  "$id": "https://github.com/amedina068/rustybar-protocol/raw/main/protocol/ingest-v1.schema.json",
   "title": "rustybar ingest batch, protocol 1.0",
   "type": "object",
   "required": ["sent_at", "sdk", "items"],

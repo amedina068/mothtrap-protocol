@@ -1,17 +1,25 @@
-# rustybar SDKs
+# rustybar protocol
 
-The official SDKs of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker. The SDKs send errors and log messages to the rustybar ingest protocol v1 (`POST /api/ingest/v1/batch`).
+The ingest protocol v1 of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker, and its contract suite. The SDKs send errors and log messages with this protocol (`POST /api/ingest/v1/batch`).
 
-Status: version 0.1.0 is in this repo. Nothing is published to Packagist or npm yet. The rustybar server gets the v1 endpoint in v0.4.0.
+This repo has:
 
-## Packages
+- the protocol (`protocol/PROTOCOL.md`) and the JSON Schema of a batch,
+- the reference ingest server, the contract runner and the 37 contract scenarios (`contract/`),
+- the `reference-client` driver, which sends hand-made batches with no SDK.
 
-| Package | Registry | Folder | Purpose |
+The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
+
+Status: nothing is published to Packagist or npm yet. The rustybar server gets the v1 endpoint in v0.4.0.
+
+## The SDKs
+
+| Package | Registry | Repo | Purpose |
 |---|---|---|---|
-| `rustybar/rustybar-php` | Packagist | [`php/rustybar-php`](php/rustybar-php) | The PHP core: client, scope, serializer, transport and error handlers. No framework code. |
-| `rustybar/rustybar-laravel` | Packagist | [`php/rustybar-laravel`](php/rustybar-laravel) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs, `rustybar:test`. |
-| `@rustybar/browser` | npm | [`js/browser`](js/browser) | The browser core: global handlers, stack parser, breadcrumbs, transport with no preflight. |
-| `@rustybar/vue` | npm | [`js/vue`](js/vue) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
+| `rustybar/rustybar-php` | Packagist | [`amedina068/rustybar-php`](https://github.com/amedina068/rustybar-php) | The PHP core: client, scope, serializer, transport and error handlers. No framework code. |
+| `rustybar/rustybar-laravel` | Packagist | [`amedina068/rustybar-laravel`](https://github.com/amedina068/rustybar-laravel) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs, `rustybar:test`. |
+| `@rustybar/browser` | npm | [`amedina068/rustybar-js`](https://github.com/amedina068/rustybar-js) | The browser core: global handlers, stack parser, breadcrumbs, transport with no preflight. |
+| `@rustybar/vue` | npm | [`amedina068/rustybar-js`](https://github.com/amedina068/rustybar-js) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
 
 `@rustybar/node` and a Python SDK come when an app needs them.
 
@@ -127,18 +135,16 @@ All SDKs send little personal data by default:
 ## The repo
 
 ```
-rustybar-sdks/
+rustybar-protocol/
 ├── protocol/   the protocol (PROTOCOL.md), the JSON Schema and server.lock
-├── contract/   the reference server, the contract runner, the scenarios and one driver for each SDK
-├── php/        rustybar-php and rustybar-laravel
-├── js/         npm workspaces: browser and vue
-├── scripts/    the schema check, the version check and the split for the PHP mirrors
-└── docs/       RELEASING.md
+├── contract/   the reference server, the contract runner, the scenarios and the reference-client driver
+├── scripts/    the schema check
+└── docs/       RELEASING.md: the protocol tags
 ```
 
 - [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1. The owner approved it on 2026-12-16.
-- [`contract/README.md`](contract/README.md) describes the reference server and the 37 contract scenarios.
-- [`docs/RELEASING.md`](docs/RELEASING.md) describes the release to Packagist and npm.
+- [`contract/README.md`](contract/README.md) describes the reference server, the 37 contract scenarios and the drivers.
+- [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the checks.
 
 ## License

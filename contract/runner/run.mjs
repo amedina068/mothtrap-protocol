@@ -2,24 +2,29 @@
 // The contract runner. It runs each driver with each scenario against the
 // reference server, and prints one table.
 //
-//   node contract/runner/run.mjs [--driver php-plain] [--scenario exception_basic]
-//                                [--skip-setup] [--json results.json]
+//   node contract/runner/run.mjs [--root <dir>] [--driver php-plain]
+//                                [--scenario exception_basic] [--skip-setup]
+//                                [--json results.json]
+//
+// The drivers are in <root>/contract/drivers. The runner starts each driver
+// command in <root>. The default root is this repo. An SDK repo sets --root to
+// its own folder, so the runner uses the drivers of the SDK repo.
 //
 // contract/README.md describes the drivers, the scenarios and the output.
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createReferenceServer, TEST_KEYS } from "../server/server.mjs";
 import { Context } from "./context.mjs";
 
 const contractDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = join(contractDir, "..");
 
 const { values } = parseArgs({
   options: {
+    root: { type: "string" },
     driver: { type: "string", multiple: true },
     scenario: { type: "string", multiple: true },
     "skip-setup": { type: "boolean", default: false },
@@ -27,6 +32,9 @@ const { values } = parseArgs({
     verbose: { type: "boolean", default: false },
   },
 });
+
+const repoRoot = values.root ? resolve(values.root) : join(contractDir, "..");
+const driversDir = join(repoRoot, "contract", "drivers");
 
 export const RELEASE = "contract@1.2.3";
 export const ENVIRONMENT = "contract";
@@ -43,7 +51,8 @@ async function loadScenarios() {
 }
 
 function loadDrivers() {
-  const dir = join(contractDir, "drivers");
+  const dir = driversDir;
+  if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(dir, entry.name, "driver.json")))
     .map((entry) => JSON.parse(readFileSync(join(dir, entry.name, "driver.json"), "utf8")))
@@ -122,7 +131,7 @@ async function main() {
   let drivers = loadDrivers();
   if (values.driver) drivers = drivers.filter((driver) => values.driver.includes(driver.name));
   if (drivers.length === 0) {
-    console.error("No driver matches. Each driver needs contract/drivers/<name>/driver.json.");
+    console.error(`No driver matches. Each driver needs ${driversDir}/<name>/driver.json.`);
     process.exit(2);
   }
 

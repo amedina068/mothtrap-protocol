@@ -13,7 +13,7 @@ This folder is the contract between the SDKs and the rustybar server.
 The `$id` of the schema is the GitHub URL of the file in this repo:
 
 ```text
-https://github.com/amedina068/rustybar-sdks/raw/main/protocol/ingest-v1.schema.json
+https://github.com/amedina068/rustybar-protocol/raw/main/protocol/ingest-v1.schema.json
 ```
 
 The owner does not own the domain `rustybar.dev`. Thus the schema does not use it.
