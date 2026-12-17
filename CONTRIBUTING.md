@@ -30,6 +30,7 @@ npm ci --prefix contract
 |---|---|
 | `contract` | `npm test` (the reference server), `node runner/run.mjs` (the contract suite with the `reference-client` driver) |
 | The schema | `node scripts/check-schema.mjs` |
+| The OpenAPI document and the Postman collection | `node scripts/check-api-files.mjs` |
 
 To run the drivers of an SDK against your local change, run the runner of this repo with `--root` in the SDK repo:
 

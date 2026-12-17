@@ -1,0 +1,219 @@
+{
+    "info": {
+        "name": "rustybar ingest v1",
+        "description": "The ingest endpoint of the rustybar protocol v1. Set `baseUrl` to the URL of the server, and set `serverKey` and `browserKey` in an environment.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "Ingest v1",
+            "description": "The ingest endpoint of the rustybar SDKs. `docs/ingest-v1.md` is the full protocol. It is a copy of `protocol/PROTOCOL.md` of the repo `amedina068/rustybar-protocol` at the tag `protocol-v1.0.2`. This document gives the same endpoint in OpenAPI form. If the two do not agree, the protocol is correct.\n\nThe request body is a batch of 1 to 100 items. Its schema is `docs/ingest-v1.schema.json`, the same file as `protocol/ingest-v1.schema.json` of the protocol repo.\n\nA server key (`rbs_...`) goes only in the `Authorization` header. A browser key (`rbp_...`) goes in the `Authorization` header or in the query parameter `key`. With the key in the query and a `text/plain` body, a browser sends the request with no CORS preflight.\n\nEach error answer has the body `{\"error\": {\"code\", \"message\", \"docs\"}}`. `code` is stable in protocol v1. `docs` is a link to the documentation of the code.\n\nThe OpenAPI document: `{{baseUrl}}/docs/ingest-v1.json`. Set `serverKey` and `browserKey` to the keys of a project. Each send gets a new item id (`{{$guid}}`) and the time of the send.",
+            "auth": {
+                "type": "bearer",
+                "bearer": [
+                    {
+                        "key": "token",
+                        "value": "{{serverKey}}",
+                        "type": "string"
+                    }
+                ]
+            },
+            "item": [
+                {
+                    "name": "Send a batch with the server key",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Rustybar-Protocol",
+                                "value": "1.0"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"sdk\": {\n        \"name\": \"rustybar.php.laravel\",\n        \"version\": \"1.0.0\"\n    },\n    \"items\": [\n        {\n            \"type\": \"event\",\n            \"id\": \"{{$guid}}\",\n            \"data\": {\n                \"timestamp\": \"{{$isoTimestamp}}\",\n                \"level\": \"error\",\n                \"platform\": \"php\",\n                \"environment\": \"production\",\n                \"release\": \"shop@2.4.0\",\n                \"message\": {\n                    \"formatted\": \"Payment failed for order 77\"\n                }\n            }\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/ingest/v1/batch",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "api",
+                                "ingest",
+                                "v1",
+                                "batch"
+                            ]
+                        },
+                        "description": "A server SDK sends the server key in `Authorization: Bearer`. The key never goes in the query: the server answers `403 key_in_query`."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Send a batch with the browser key in the query",
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "text/plain;charset=UTF-8"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"sdk\": {\n        \"name\": \"rustybar.php.laravel\",\n        \"version\": \"1.0.0\"\n    },\n    \"items\": [\n        {\n            \"type\": \"event\",\n            \"id\": \"{{$guid}}\",\n            \"data\": {\n                \"timestamp\": \"{{$isoTimestamp}}\",\n                \"level\": \"error\",\n                \"platform\": \"php\",\n                \"environment\": \"production\",\n                \"release\": \"shop@2.4.0\",\n                \"message\": {\n                    \"formatted\": \"Payment failed for order 77\"\n                }\n            }\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "text"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/ingest/v1/batch?key={{browserKey}}&protocol=1.0",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "api",
+                                "ingest",
+                                "v1",
+                                "batch"
+                            ],
+                            "query": [
+                                {
+                                    "key": "key",
+                                    "value": "{{browserKey}}"
+                                },
+                                {
+                                    "key": "protocol",
+                                    "value": "1.0"
+                                }
+                            ]
+                        },
+                        "description": "A browser SDK can send the browser key in the query and the body as `text/plain`. Then the browser sends no CORS preflight. A server key in the query gets `403 key_in_query`."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Send the CORS preflight",
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "OPTIONS",
+                        "header": [
+                            {
+                                "key": "Origin",
+                                "value": "https://app.example.com"
+                            },
+                            {
+                                "key": "Access-Control-Request-Method",
+                                "value": "POST"
+                            },
+                            {
+                                "key": "Access-Control-Request-Headers",
+                                "value": "authorization, content-type, rustybar-protocol"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/api/ingest/v1/batch",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "api",
+                                "ingest",
+                                "v1",
+                                "batch"
+                            ]
+                        },
+                        "description": "A browser sends this request before a batch with an `Authorization` header, a JSON body or `Content-Encoding`. The server answers `204` with the CORS headers."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Send a gzip batch (read the note)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Rustybar-Protocol",
+                                "value": "1.0"
+                            },
+                            {
+                                "key": "Content-Encoding",
+                                "value": "gzip",
+                                "disabled": true
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"sdk\": {\n        \"name\": \"rustybar.php.laravel\",\n        \"version\": \"1.0.0\"\n    },\n    \"items\": [\n        {\n            \"type\": \"event\",\n            \"id\": \"{{$guid}}\",\n            \"data\": {\n                \"timestamp\": \"{{$isoTimestamp}}\",\n                \"level\": \"error\",\n                \"platform\": \"php\",\n                \"environment\": \"production\",\n                \"release\": \"shop@2.4.0\",\n                \"message\": {\n                    \"formatted\": \"Payment failed for order 77\"\n                }\n            }\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/ingest/v1/batch",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "api",
+                                "ingest",
+                                "v1",
+                                "batch"
+                            ]
+                        },
+                        "description": "Postman cannot compress a request body. This request sends the body with no compression, and the `Content-Encoding` header is off. A body that does not decode gets `415 unsupported_encoding`.\n\nA server SDK compresses a body larger than 1 KiB with `gzip`. `zstd` is the other value. To send a gzip body, use curl:\n\n```\ngzip -c batch.json | curl {{baseUrl}}/api/ingest/v1/batch \\\n  -H \"Authorization: Bearer $RUSTYBAR_SERVER_KEY\" \\\n  -H 'Content-Type: application/json' \\\n  -H 'Content-Encoding: gzip' \\\n  -H 'Rustybar-Protocol: 1.0' \\\n  --data-binary @-\n```"
+                    },
+                    "response": []
+                }
+            ]
+        }
+    ],
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:8080",
+            "type": "string",
+            "description": "The URL of the instance, with no end slash."
+        },
+        {
+            "key": "apiToken",
+            "value": "",
+            "type": "string",
+            "description": "An API token. Create it with `rustybar token:create`."
+        },
+        {
+            "key": "serverKey",
+            "value": "",
+            "type": "string",
+            "description": "The server key of a project (`rbs_...`). The Keys page of the project shows it one time."
+        },
+        {
+            "key": "browserKey",
+            "value": "",
+            "type": "string",
+            "description": "The browser key of a project (`rbp_...`). It is public. The Keys page of the project shows it."
+        }
+    ]
+}

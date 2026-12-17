@@ -32,3 +32,6 @@ jobs:
         run: node scripts/check-schema.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Check the OpenAPI document and the Postman collection
+        run: node scripts/check-api-files.mjs
