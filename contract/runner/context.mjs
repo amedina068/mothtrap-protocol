@@ -1,9 +1,11 @@
 // The view of one scenario run that a scenario check reads.
 import assert from "node:assert/strict";
+import { CONTROL_HEADERS } from "../server/server.mjs";
 
 export class Context {
   static async load(base, extra) {
-    const get = async (path) => (await fetch(`${base}/__control/${path}`)).json();
+    const get = async (path) =>
+      (await fetch(`${base}/__control/${path}`, { headers: CONTROL_HEADERS })).json();
     const [requests, events, issues] = await Promise.all([
       get("requests"),
       get("events"),

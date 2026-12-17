@@ -17,7 +17,7 @@ import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { createReferenceServer, TEST_KEYS } from "../server/server.mjs";
+import { CONTROL_HEADERS, createReferenceServer, TEST_KEYS } from "../server/server.mjs";
 import { Context } from "./context.mjs";
 
 const contractDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -114,7 +114,7 @@ async function waitForQuiet(base, quietMs, maxMs) {
   let lastCount = -1;
   let lastChange = Date.now();
   while (Date.now() - started < maxMs) {
-    const requests = await (await fetch(`${base}/__control/requests`)).json();
+    const requests = await (await fetch(`${base}/__control/requests`, { headers: CONTROL_HEADERS })).json();
     if (requests.length !== lastCount) {
       lastCount = requests.length;
       lastChange = Date.now();
@@ -173,16 +173,18 @@ async function main() {
         continue;
       }
 
-      await fetch(`${base}/__control/reset`, { method: "POST" });
+      await fetch(`${base}/__control/reset`, { method: "POST", headers: CONTROL_HEADERS });
       if (scenario.server) {
         await fetch(`${base}/__control/config`, {
           method: "POST",
+          headers: CONTROL_HEADERS,
           body: JSON.stringify(scenario.server),
         });
       }
       if (scenario.faults) {
         await fetch(`${base}/__control/faults`, {
           method: "POST",
+          headers: CONTROL_HEADERS,
           body: JSON.stringify(scenario.faults),
         });
       }
