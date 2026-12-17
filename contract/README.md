@@ -245,7 +245,7 @@ The checks:
 
 A real server has no control API. A scenario that changes the server config (`server` in the scenario file: the rate limit, the body limit or the item types) is skipped on the real server, with the reason.
 
-The server loads new keys on a timer. With `--project-per-scenario`, the runner makes all projects first. Then it waits until the server accepts the newest key.
+The server loads new keys on a timer. Thus the runner waits until the server accepts the server key before the first scenario. With `--project-per-scenario`, the runner makes all projects first. Then it waits until the server accepts the newest key.
 
 Example against a local server:
 

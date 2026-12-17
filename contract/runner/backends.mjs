@@ -104,6 +104,7 @@ export class RealServerBackend {
   async start() {
     this.proxy = createRecordingProxy({ upstream: this.url });
     const base = await this.proxy.listen();
+    if (this.options.serverKey) await this.#waitForKey(this.options.serverKey);
     // A real server has no control API.
     return { url: base, controlUrl: "" };
   }
@@ -158,17 +159,25 @@ export class RealServerBackend {
       this.projects.set(`${driver}/${scenario}`, project);
     }
     const newest = [...this.projects.values()].at(-1);
-    if (!newest) return;
+    if (newest) await this.#waitForKey(newest.server_key);
+  }
+
+  /**
+   * Waits until the server knows the key. The server loads new keys on a
+   * timer, so a key of a new project can get invalid_key for some seconds.
+   * The probe body is not a batch: a known key gets 400, and no event is
+   * stored.
+   */
+  async #waitForKey(key) {
     const deadline = Date.now() + 30_000;
     for (;;) {
-      // A body that is not a batch: a known key gets 400, so no event is stored.
       const response = await fetch(`${this.url}/api/ingest/v1/batch`, {
         method: "POST",
-        headers: { authorization: `Bearer ${newest.server_key}`, "content-type": "application/json" },
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: "{}",
       });
       if (response.status !== 403) return;
-      if (Date.now() > deadline) throw new Error("The server did not accept the keys of the new projects in 30 s.");
+      if (Date.now() > deadline) throw new Error("The server did not accept the server key in 30 s.");
       await sleep(1000);
     }
   }
