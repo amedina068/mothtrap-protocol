@@ -7,6 +7,8 @@ This folder is the contract between the SDKs and the rustybar server.
 | `PROTOCOL.md` | The ingest protocol, version 1. The owner approved it on 2026-12-16. |
 | `ingest-v1.schema.json` | The JSON Schema (draft 2020-12) of a batch. Each SDK test validates the batches of the SDK against it. |
 | `server.lock` | The rustybar server tag that the schema copy comes from. |
+| `ingest-v1.openapi.yaml` | The endpoint `POST /api/ingest/v1/batch` in OpenAPI 3.1 form: the keys, the answers, the headers and each error code. Its request body refers to `ingest-v1.schema.json`. |
+| `rustybar-ingest.postman_collection.json` | A Postman collection (v2.1.0) for the endpoint: a batch with the server key, a batch with the browser key in the query, the CORS preflight and a note about gzip. |
 
 ## The schema `$id`
 
@@ -29,6 +31,16 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 3. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
 Today `server_tag` is `null`, because the server has no v1 endpoint yet. The reference server in `contract/server` stands in for it.
+
+## The OpenAPI document and the Postman collection
+
+The server repo `amedina068/rustybar` makes these two files. Its copies are `docs/api/ingest-v1.openapi.yaml` and the folder "Ingest v1" of `docs/api/rustybar.postman_collection.json`. A rustybar instance serves them at `/docs/ingest-v1.json` and `/docs/postman.json`.
+
+The copy in this folder differs in two places only: the text of `info.description`, and the `$ref` of the request body, which points to `ingest-v1.schema.json` in this folder. If `PROTOCOL.md` and the OpenAPI document do not agree, `PROTOCOL.md` is correct.
+
+To use the collection, import it into Postman. Set `baseUrl` to the URL of the server, and set `serverKey` and `browserKey` to the keys of a project. The file holds no key. Each send gets a new item id.
+
+`scripts/check-api-files.mjs` checks that the OpenAPI document names each error code of section 6 and refers to the schema file, and that no file holds a key. CI runs it on each pull request.
 
 ## A change to the protocol
 

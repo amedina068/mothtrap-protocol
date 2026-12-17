@@ -136,13 +136,14 @@ All SDKs send little personal data by default:
 
 ```
 rustybar-protocol/
-├── protocol/   the protocol (PROTOCOL.md), the JSON Schema and server.lock
+├── protocol/   the protocol (PROTOCOL.md), the JSON Schema, the OpenAPI document, the Postman collection and server.lock
 ├── contract/   the reference server, the contract runner, the scenarios and the reference-client driver
 ├── scripts/    the schema check
 └── docs/       RELEASING.md: the protocol tags
 ```
 
 - [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1. The owner approved it on 2026-12-16.
+- [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/rustybar-ingest.postman_collection.json`](protocol/rustybar-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
 - [`contract/README.md`](contract/README.md) describes the reference server, the 37 contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the checks.
