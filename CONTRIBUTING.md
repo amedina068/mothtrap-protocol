@@ -1,72 +1,59 @@
 # Contributing
 
-This repo holds all rustybar SDKs. One pull request can change the protocol, the schema, the SDKs and the contract scenarios together, so the SDKs do not drift apart.
+This repo holds the rustybar ingest protocol v1, the reference server and the contract suite. The SDKs are in their own repos:
 
-The PHP packages also have read-only mirror repos for Packagist. Send each issue and each pull request to this repo, not to a mirror.
+- [`amedina068/rustybar-php`](https://github.com/amedina068/rustybar-php)
+- [`amedina068/rustybar-laravel`](https://github.com/amedina068/rustybar-laravel)
+- [`amedina068/rustybar-js`](https://github.com/amedina068/rustybar-js)
+
+Send an issue about one SDK to the repo of that SDK. Send an issue about the protocol, the schema or a scenario to this repo.
 
 ## Before you start
 
 - Read [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md). Each SDK sends what it describes.
 - An SDK never throws into the app. Each public function catches its own errors and logs them one time.
 - An SDK sends no personal data by default, except `user.id`.
-- An SDK has no runtime dependencies, except its own core package and the framework.
 
 ## Setup
 
-You need PHP 8.2 or later with Composer, and Node 22.12 or later with npm.
+You need Node 22.12 or later with npm.
 
 ```sh
-git clone https://github.com/amedina068/rustybar-sdks.git
-cd rustybar-sdks
+git clone https://github.com/amedina068/rustybar-protocol.git
+cd rustybar-protocol
 npm ci --prefix contract
-composer update --working-dir php/rustybar-php
-composer update --working-dir php/rustybar-laravel
-npm ci --prefix js
 ```
-
-The PHP and JS tests start the reference server of `contract/server`, so install `contract/` first.
 
 ## Checks
 
-Run the checks of each part that you changed.
-
 | Part | Commands |
 |---|---|
-| `php/rustybar-php` | `vendor/bin/phpunit`, `vendor/bin/pint --test`, `vendor/bin/phpstan analyse` |
-| `php/rustybar-laravel` | the same three commands |
-| `js` | `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`, `npm run size` |
-| `contract` | `npm test` (the reference server), `node runner/run.mjs` (the contract suite) |
-| The repo | `node scripts/check-schema.mjs`, `node scripts/check-versions.mjs` |
+| `contract` | `npm test` (the reference server), `node runner/run.mjs` (the contract suite with the `reference-client` driver) |
+| The schema | `node scripts/check-schema.mjs` |
 
-PHPStan runs at level max. Pint formats the PHP code. Biome formats and lints the JS code.
-
-To test `rustybar-laravel` with another Laravel version:
+To run the drivers of an SDK against your local change, run the runner of this repo with `--root` in the SDK repo:
 
 ```sh
-cd php/rustybar-laravel
-composer require "laravel/framework:11.*" "orchestra/testbench:9.*" --dev --no-update
-composer update --with-all-dependencies
-vendor/bin/phpunit
+cd ../rustybar-php
+node ../rustybar-protocol/contract/runner/run.mjs --root .
 ```
-
-The browser drivers of the contract suite use Playwright with Chromium. Run `npx playwright install chromium` in `contract/`, or set `PW_EXECUTABLE_PATH` to a local Chromium or Chrome.
 
 ## A change to the protocol
 
 1. Change `protocol/PROTOCOL.md` and `protocol/ingest-v1.schema.json`.
 2. Change the reference server in `contract/server` and its tests.
 3. Add or change the scenarios in `contract/scenarios`.
-4. Change each SDK, with its tests.
+4. Merge the pull request and make a new protocol tag. [`docs/RELEASING.md`](docs/RELEASING.md) gives the steps.
+5. In each SDK repo, change the SDK and its tests. In the same pull request, set the new tag in `.protocol-ref`.
 
 A minor protocol version (1.x) can only add. `PROTOCOL.md`, section 15, gives the rules.
 
 ## Pull requests
 
 - Keep a pull request small: one slice, one fix or one feature.
-- Add tests. Each SDK test validates its batches against the JSON Schema.
-- Update the README and the `Unreleased` section of the CHANGELOG of each package that you changed.
+- Add tests for each change to the reference server.
 - Write the docs in plain English: short sentences, active voice, one instruction for each step.
-- Use conventional commits, for example `fix(laravel): keep the job scope until the report`.
+- Use conventional commits, for example `fix(contract): read the retry delay in seconds`.
 - CI must be green before a merge.
 
 ## Security

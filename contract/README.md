@@ -11,7 +11,15 @@ Today the server is the reference server in `server/`, because the rustybar serv
 | `server/` | The reference ingest server (Node). It implements `POST /api/ingest/v1/batch` and a control API for the tests. |
 | `runner/` | The runner. It starts the reference server, runs each driver with each scenario, and prints one table. |
 | `scenarios/` | One file for each scenario: the server setup, the faults and the check. |
-| `drivers/` | One small app for each SDK. A driver runs one scenario with the real SDK. |
+| `drivers/` | The `reference-client` driver. It sends hand-made batches with no SDK. |
+
+Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK.
+
+| SDK repo | Drivers |
+|---|---|
+| [`rustybar-php`](https://github.com/amedina068/rustybar-php) | `php-plain` |
+| [`rustybar-laravel`](https://github.com/amedina068/rustybar-laravel) | `laravel-11`, `laravel-12`, `laravel-13` |
+| [`rustybar-js`](https://github.com/amedina068/rustybar-js) | `browser`, `vue` |
 
 ## Run the suite
 
@@ -25,6 +33,7 @@ Options:
 
 | Option | Effect |
 |---|---|
+| `--root <dir>` | Reads the drivers from `<dir>/contract/drivers` and starts each driver command in `<dir>`. The default is this repo. |
 | `--driver <name>` | Runs only this driver. You can give the option more than one time. |
 | `--scenario <name>` | Runs only this scenario. You can give the option more than one time. |
 | `--skip-setup` | Does not run the setup commands of the drivers. |
@@ -98,20 +107,32 @@ A fault is one of these objects:
 | `{"delayMs": 10000}` | Waits, then answers as usual. |
 | `{"html": true}` | Answers `200` with an HTML page. |
 
+## Run the suite in an SDK repo
+
+Each SDK repo pins a tag of this repo in the file `.protocol-ref`, for example `protocol-v1.0.0`. The script `scripts/fetch-protocol.sh` of the SDK repo clones that tag into `.rustybar-protocol/` and installs the reference server. Then the SDK repo runs:
+
+```sh
+node .rustybar-protocol/contract/runner/run.mjs --root .
+```
+
+The runner reads the drivers of the SDK repo and the scenarios of the pinned tag.
+
 ## Write a driver
 
-1. Make a folder `drivers/<name>/`.
+1. In the SDK repo, make a folder `contract/drivers/<name>/`.
 2. Add `driver.json`:
 
    ```json
    {
      "name": "php-plain",
      "kind": "server",
-     "setup": [["composer", "install", "--working-dir", "contract/drivers/php-plain"]],
+     "setup": [["composer", "install", "--no-interaction"]],
      "command": ["php", "contract/drivers/php-plain/run.php"],
      "scenarios": ["exception_basic", "message_template"]
    }
    ```
+
+   The paths in `setup` and `command` are relative to the root of the SDK repo.
 
 3. Make the command run one scenario. The runner adds the scenario name as the last argument.
 4. At the end, print one JSON line on stdout, for example `{"ok": true}`. Some scenarios read more fields (see below).

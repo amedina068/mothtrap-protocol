@@ -2,7 +2,7 @@
   "name": "@rustybar/contract",
   "private": true,
   "version": "0.1.0",
-  "description": "The reference ingest server and the contract suite of the rustybar SDKs.",
+  "description": "The reference ingest server and the contract suite of the rustybar ingest protocol v1.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -16,9 +16,5 @@
   "dependencies": {
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1"
-  },
-  "devDependencies": {
-    "playwright": "^1.66.0",
-    "vue": "^3.5.47"
   }
 }
