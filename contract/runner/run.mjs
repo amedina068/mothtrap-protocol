@@ -1,14 +1,22 @@
 #!/usr/bin/env node
-// The contract runner. It runs each driver with each scenario against the
-// reference server, and prints one table.
+// The contract runner. It runs each driver with each scenario against a
+// server, and prints one table.
 //
 //   node contract/runner/run.mjs [--root <dir>] [--driver php-plain]
 //                                [--scenario exception_basic] [--skip-setup]
-//                                [--json results.json]
+//                                [--json results.json] [--verbose]
+//                                [--server-url http://127.0.0.1:8080]
+//                                [--project-per-scenario]
+//                                [--known-failures known.json]
 //
 // The drivers are in <root>/contract/drivers. The runner starts each driver
 // command in <root>. The default root is this repo. An SDK repo sets --root to
 // its own folder, so the runner uses the drivers of the SDK repo.
+//
+// With no --server-url, the runner starts the reference server. With
+// --server-url, it sends to a running rustybar server. Then it reads the keys
+// and the API token from environment variables, never from arguments, so that
+// they do not show in a process list or a CI log.
 //
 // contract/README.md describes the drivers, the scenarios and the output.
 import { spawn } from "node:child_process";
@@ -17,8 +25,7 @@ import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { CONTROL_HEADERS, createReferenceServer, TEST_KEYS } from "../server/server.mjs";
-import { Context } from "./context.mjs";
+import { assertStored, RealServerBackend, ReferenceBackend } from "./backends.mjs";
 
 const contractDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,6 +37,10 @@ const { values } = parseArgs({
     "skip-setup": { type: "boolean", default: false },
     json: { type: "string" },
     verbose: { type: "boolean", default: false },
+    "server-url": { type: "string" },
+    "known-failures": { type: "string" },
+    "store-timeout": { type: "string", default: "30" },
+    "project-per-scenario": { type: "boolean", default: false },
   },
 });
 
@@ -109,20 +120,58 @@ function lastJsonLine(stdout) {
   return null;
 }
 
-async function waitForQuiet(base, quietMs, maxMs) {
+async function waitForQuiet(backend, quietMs, maxMs) {
   const started = Date.now();
   let lastCount = -1;
   let lastChange = Date.now();
   while (Date.now() - started < maxMs) {
-    const requests = await (await fetch(`${base}/__control/requests`, { headers: CONTROL_HEADERS })).json();
-    if (requests.length !== lastCount) {
-      lastCount = requests.length;
+    const count = await backend.requestCount();
+    if (count !== lastCount) {
+      lastCount = count;
       lastChange = Date.now();
     } else if (Date.now() - lastChange >= quietMs) {
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+}
+
+/** The backend of --server-url, or the reference server. */
+function chooseBackend() {
+  const url = values["server-url"];
+  if (!url) return new ReferenceBackend();
+  const env = process.env;
+  const perScenario = values["project-per-scenario"];
+  const required = perScenario
+    ? ["RUSTYBAR_CONTRACT_API_TOKEN"]
+    : ["RUSTYBAR_CONTRACT_SERVER_KEY", "RUSTYBAR_CONTRACT_BROWSER_KEY", "RUSTYBAR_CONTRACT_API_TOKEN"];
+  const missing = required.filter((name) => !env[name]);
+  if (missing.length > 0) {
+    console.error(`--server-url needs the environment variables ${missing.join(", ")}.`);
+    process.exit(2);
+  }
+  return new RealServerBackend({
+    url,
+    serverKey: env.RUSTYBAR_CONTRACT_SERVER_KEY,
+    browserKey: env.RUSTYBAR_CONTRACT_BROWSER_KEY,
+    apiToken: env.RUSTYBAR_CONTRACT_API_TOKEN,
+    disabledServerKey: env.RUSTYBAR_CONTRACT_DISABLED_SERVER_KEY,
+    disabledBrowserKey: env.RUSTYBAR_CONTRACT_DISABLED_BROWSER_KEY,
+    storeTimeoutMs: Number(values["store-timeout"]) * 1000,
+    projectPerScenario: perScenario,
+  });
+}
+
+/**
+ * The known failures: a map from "<scenario>" or "<driver>/<scenario>" to the
+ * URL of the issue that tracks the failure. The file is a JSON object. It is
+ * the map, or it has the map in the field known_failures.
+ */
+function loadKnownFailures() {
+  if (!values["known-failures"]) return new Map();
+  const parsed = JSON.parse(readFileSync(values["known-failures"], "utf8"));
+  const map = parsed?.known_failures ?? parsed ?? {};
+  return new Map(Object.entries(map));
 }
 
 async function main() {
@@ -144,10 +193,19 @@ async function main() {
     }
   }
 
-  const reference = createReferenceServer();
-  const base = await reference.listen();
+  const backend = chooseBackend();
+  const known = loadKnownFailures();
+  const server = await backend.start();
   const downUrl = `http://127.0.0.1:${await closedPort()}`;
   const results = [];
+  const runs = drivers.flatMap((driver) =>
+    scenarios
+      .filter((scenario) => !values.scenario || values.scenario.includes(scenario.name))
+      .filter((scenario) => driver.scenarios.includes(scenario.name) && !backend.skipReason(scenario))
+      .map((scenario) => ({ driver: driver.name, scenario: scenario.name })),
+  );
+  await backend.plan?.(runs);
+  console.log(`Backend: ${backend.name === "real" ? `the rustybar server at ${values["server-url"]}` : "the reference server"}.`);
 
   for (const driver of drivers) {
     if (!values["skip-setup"]) {
@@ -155,7 +213,7 @@ async function main() {
         console.log(`[${driver.name}] setup: ${step.join(" ")}`);
         const result = await run(step, { timeoutMs: 600_000 });
         if (result.code !== 0) {
-          console.error(result.stdout, result.stderr);
+          console.error(backend.redact(result.stdout), backend.redact(result.stderr));
           console.error(`The setup of ${driver.name} failed.`);
           process.exit(1);
         }
@@ -167,76 +225,95 @@ async function main() {
       const row = { driver: driver.name, scenario: scenario.name, status: "n/a", detail: "" };
       results.push(row);
       if (!driver.scenarios.includes(scenario.name)) continue;
-      if (scenario.requiresRealServer) {
+      const skip = backend.skipReason(scenario);
+      if (skip) {
         row.status = "skip";
-        row.detail = scenario.requiresRealServer;
+        row.detail = skip;
         continue;
       }
 
-      await fetch(`${base}/__control/reset`, { method: "POST", headers: CONTROL_HEADERS });
-      if (scenario.server) {
-        await fetch(`${base}/__control/config`, {
-          method: "POST",
-          headers: CONTROL_HEADERS,
-          body: JSON.stringify(scenario.server),
-        });
-      }
-      if (scenario.faults) {
-        await fetch(`${base}/__control/faults`, {
-          method: "POST",
-          headers: CONTROL_HEADERS,
-          body: JSON.stringify(scenario.faults),
-        });
+      let keys;
+      try {
+        keys = await backend.prepare(scenario, driver);
+      } catch (error) {
+        row.status = "fail";
+        row.detail = backend.redact(error.message);
+        continue;
       }
 
       const started = Date.now();
       const result = await run([...driver.command, scenario.name], {
         timeoutMs: scenario.timeoutMs ?? 90_000,
         env: {
-          RUSTYBAR_URL: base,
-          RUSTYBAR_CONTROL_URL: base,
+          RUSTYBAR_URL: server.url,
+          RUSTYBAR_CONTROL_URL: server.controlUrl,
           RUSTYBAR_DOWN_URL: downUrl,
-          RUSTYBAR_SERVER_KEY: TEST_KEYS.server,
-          RUSTYBAR_BROWSER_KEY: TEST_KEYS.browser,
-          RUSTYBAR_DISABLED_SERVER_KEY: TEST_KEYS.disabledServer,
-          RUSTYBAR_DISABLED_BROWSER_KEY: TEST_KEYS.disabledBrowser,
+          RUSTYBAR_SERVER_KEY: keys.server,
+          RUSTYBAR_BROWSER_KEY: keys.browser,
+          RUSTYBAR_DISABLED_SERVER_KEY: keys.disabledServer,
+          RUSTYBAR_DISABLED_BROWSER_KEY: keys.disabledBrowser,
           RUSTYBAR_RELEASE: RELEASE,
           RUSTYBAR_ENVIRONMENT: ENVIRONMENT,
           RUSTYBAR_SCENARIO: scenario.name,
         },
       });
-      await waitForQuiet(base, scenario.settleMs ?? 300, 15_000);
-      row.ms = Date.now() - started;
+      await waitForQuiet(backend, scenario.settleMs ?? 300, 15_000);
 
       const output = lastJsonLine(result.stdout);
       if (result.code !== 0 || output === null) {
+        row.ms = Date.now() - started;
         row.status = "fail";
-        row.detail = `The driver exited with code ${result.code}. ${result.stderr.trim().slice(-800)}`;
-        if (values.verbose) console.error(result.stdout);
+        row.detail = backend.redact(`The driver exited with code ${result.code}. ${result.stderr.trim().slice(-800)}`);
+        if (values.verbose) console.error(backend.redact(result.stdout));
+        markKnown(row, known);
         continue;
       }
 
-      const context = await Context.load(base, { driver, output, release: RELEASE, environment: ENVIRONMENT });
+      let context;
       try {
+        context = await backend.load({ driver, output, release: RELEASE, environment: ENVIRONMENT });
         await scenario.check(context);
+        if (backend.name === "real") {
+          assertStored(context);
+          if (scenario.checkServer) await scenario.checkServer(context);
+        }
         row.status = "pass";
       } catch (error) {
         row.status = "fail";
-        row.detail = error.message.split("\n").slice(0, 6).join(" ");
+        row.detail = backend.redact(error.message.split("\n").slice(0, 6).join(" "));
         if (values.verbose) {
           console.error(`--- ${driver.name} / ${scenario.name}`);
-          console.error(error);
-          console.error(JSON.stringify(context.requests.map((r) => r.batch), null, 2).slice(0, 4000));
-          console.error(result.stderr);
+          console.error(backend.redact(error.stack ?? error));
+          const batches = context?.requests.map((r) => ({ status: r.status, batch: r.batch, response: r.response }));
+          console.error(backend.redact(JSON.stringify(batches ?? [], null, 2).slice(0, 4000)));
+          console.error(backend.redact(result.stderr));
         }
       }
+      row.ms = Date.now() - started;
+      markKnown(row, known);
     }
   }
 
-  await reference.close();
+  await backend.close();
   report(results, drivers);
   const failed = results.filter((row) => row.status === "fail");
   process.exit(failed.length > 0 ? 1 : 0);
+}
+
+/**
+ * A failure in the list of known failures gets the status "known" and does
+ * not fail the run. A known failure that passes gets a note, so that the
+ * list stays short.
+ */
+function markKnown(row, known) {
+  const issue = known.get(`${row.driver}/${row.scenario}`) ?? known.get(row.scenario);
+  if (!issue) return;
+  if (row.status === "fail") {
+    row.status = "known";
+    row.detail = `${row.detail} Known failure: ${issue}`;
+  } else if (row.status === "pass") {
+    row.detail = `The known failure ${issue} passes now. Remove it from the list.`;
+  }
 }
 
 function report(results, drivers) {
@@ -259,8 +336,9 @@ function report(results, drivers) {
 
   const count = (status) => results.filter((row) => row.status === status).length;
   console.log("");
-  console.log(`pass ${count("pass")}, fail ${count("fail")}, skip ${count("skip")}`);
-  for (const row of results.filter((r) => r.status === "fail" || r.status === "skip")) {
+  const totals = `pass ${count("pass")}, fail ${count("fail")}, known ${count("known")}, skip ${count("skip")}`;
+  console.log(totals);
+  for (const row of results.filter((r) => r.status !== "n/a" && r.detail)) {
     console.log(`${row.status}: ${row.driver} / ${row.scenario}: ${row.detail}`);
   }
 
@@ -271,7 +349,7 @@ function report(results, drivers) {
     `| ${header.map(() => "---").join(" | ")} |`,
     ...rows.map((row) => `| ${row.join(" | ")} |`),
     "",
-    `pass ${count("pass")}, fail ${count("fail")}, skip ${count("skip")}`,
+    totals,
     "",
   ].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);

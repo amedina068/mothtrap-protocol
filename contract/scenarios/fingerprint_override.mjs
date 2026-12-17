@@ -9,4 +9,7 @@ export default {
     assert.equal(ctx.issues.length, 1);
     assert.equal(ctx.issues[0].times_seen, 2);
   },
+  checkServer(ctx) {
+    for (const entry of ctx.stored) assert.deepEqual(entry.event.fingerprint, ["contract-group"]);
+  },
 };

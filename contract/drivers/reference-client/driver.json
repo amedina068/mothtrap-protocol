@@ -4,5 +4,17 @@
   "description": "Hand-made batches with fetch and no SDK. It shows the wire format and proves the runner and the reference server.",
   "setup": [],
   "command": ["node", "contract/drivers/reference-client/run.mjs"],
-  "scenarios": ["message_template", "log_levels", "release_environment", "batching", "gzip", "fingerprint_override"]
+  "scenarios": [
+    "message_template",
+    "log_levels",
+    "release_environment",
+    "batching",
+    "gzip",
+    "fingerprint_override",
+    "server_errors",
+    "server_key_disabled",
+    "server_cors",
+    "server_item_results",
+    "server_idempotency"
+  ]
 }

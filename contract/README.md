@@ -2,14 +2,14 @@
 
 The contract suite proves that each SDK sends what `protocol/PROTOCOL.md` describes. A real SDK in a small app sends to a server. Then a check reads what the server received.
 
-Today the server is the reference server in `server/`, because the rustybar server has no v1 endpoint yet. Later the same scenarios run against the rustybar image (`PLAN.md`, slice S9).
+The runner has two backends. By default, it starts the reference server in `server/`. With `--server-url`, it sends to a running rustybar server (see "The real-server backend" below). The rustybar CI runs the suite against the image under test.
 
 ## Parts
 
 | Folder | Content |
 |---|---|
 | `server/` | The reference ingest server (Node). It implements `POST /api/ingest/v1/batch` and a control API for the tests. |
-| `runner/` | The runner. It starts the reference server, runs each driver with each scenario, and prints one table. |
+| `runner/` | The runner. It starts the reference server or the proxy of a real server, runs each driver with each scenario, and prints one table. |
 | `scenarios/` | One file for each scenario: the server setup, the faults and the check. |
 | `drivers/` | The `reference-client` driver. It sends hand-made batches with no SDK. |
 
@@ -39,14 +39,19 @@ Options:
 | `--skip-setup` | Does not run the setup commands of the drivers. |
 | `--json <file>` | Writes the results as JSON. |
 | `--verbose` | Prints the batches and the driver output of each failed scenario. |
+| `--server-url <url>` | Uses the real-server backend with the rustybar server at `<url>`. |
+| `--project-per-scenario` | Real server only. Makes a new project for each scenario through `POST /api/v1/projects`. |
+| `--store-timeout <seconds>` | Real server only. The time to wait for the worker to store the events. The default is 30. |
+| `--known-failures <file>` | A JSON map from `<scenario>` or `<driver>/<scenario>` to the URL of an issue. The file can also have the map in the field `known_failures`. |
 
-The runner exits with code 1 when a scenario fails. A cell has one of these values:
+The runner exits with code 1 when a scenario fails. A known failure does not change the exit code. A cell has one of these values:
 
 | Value | Meaning |
 |---|---|
 | `pass` | The check passed. |
 | `fail` | The check failed, or the driver exited with an error. |
-| `skip` | The scenario needs the rustybar server. The reference server cannot prove it. |
+| `known` | The check failed, and the file of `--known-failures` names the scenario. |
+| `skip` | The backend cannot run the scenario. The runner prints the reason. |
 | `n/a` | The driver does not run this scenario. |
 
 ## Run the reference server alone
@@ -154,7 +159,7 @@ The runner gives the command these environment variables:
 | `RUSTYBAR_SERVER_KEY`, `RUSTYBAR_BROWSER_KEY` | The active keys. |
 | `RUSTYBAR_DISABLED_SERVER_KEY`, `RUSTYBAR_DISABLED_BROWSER_KEY` | The disabled keys. |
 | `RUSTYBAR_DOWN_URL` | A URL with no server, for the "server is down" case. |
-| `RUSTYBAR_CONTROL_URL` | The base URL of the control API. Send the header `rustybar-control: 1` with each request. |
+| `RUSTYBAR_CONTROL_URL` | The base URL of the control API. Send the header `rustybar-control: 1` with each request. It is empty on the real-server backend. |
 | `RUSTYBAR_RELEASE`, `RUSTYBAR_ENVIRONMENT` | `contract@1.2.3` and `contract`. |
 | `RUSTYBAR_SCENARIO` | The scenario name. |
 
@@ -200,6 +205,53 @@ The runner gives the command these environment variables:
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
 | `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. |
 
-## The real server
+The server scenarios test the server, not an SDK. Only the `reference-client` driver runs them. Each request has the header `x-contract-probe` with the name of the probe.
 
-`PLAN.md`, slice S9, runs this suite against the rustybar image. That needs a second backend in the runner. The backend makes the keys with `project:create --json` and reads the results through `/api/v1`. The scenarios stay the same.
+| Scenario | What the driver does | Passes when |
+|---|---|---|
+| `server_errors` | Sends 12 requests that the server must refuse: no key, a malformed key, an unknown key, a server key in the query, a server key with `Origin`, the path `/api/ingest/v2/batch`, a `GET`, the type `application/xml`, the encoding `snappy`, a body that is not JSON, a batch with no item list, and 101 items. | Each answer has the status and the error code of sections 3 and 6, a message and a `docs` URL. Each `POST` answer has `Access-Control-Allow-Origin: *`. No event is stored. |
+| `server_key_disabled` | Sends with the disabled server key and with the disabled browser key. | Both get `403 key_disabled`. |
+| `server_cors` | Sends a preflight, then a simple browser `POST` with the browser key in the query. | The preflight gets `204` and the headers of section 4. The `POST` gets `202` with `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers`. No answer has `Access-Control-Allow-Credentials`. |
+| `server_item_results` | Sends a batch with a valid event, an item with a bad id, an item of an unknown type and an item with data that is not an object. Then sends a batch with no valid item. | The first answer is `202` with one result for each item, in order, and a `Rustybar-Rate-Limits` entry with the reason `unsupported`. The second answer is `422 no_item_accepted`. Both have the rate-limit headers. |
+| `server_idempotency` | Sends the same batch two times. | Both items are `accepted` with the same id. The server keeps one event, and the issue counts it one time. |
+
+## The real-server backend
+
+With `--server-url`, the runner sends to a running rustybar server. The scenarios stay the same.
+
+The runner reads the keys and the API token from environment variables. It never takes them as arguments, so that they do not show in a process list or a CI log:
+
+| Variable | Value |
+|---|---|
+| `RUSTYBAR_CONTRACT_SERVER_KEY` | An active server key (`rbs_`). |
+| `RUSTYBAR_CONTRACT_BROWSER_KEY` | An active browser key (`rbp_`) of the same project. |
+| `RUSTYBAR_CONTRACT_API_TOKEN` | An API token with the ability `issues:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
+| `RUSTYBAR_CONTRACT_DISABLED_SERVER_KEY`, `RUSTYBAR_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
+
+How the backend works:
+
+1. The runner starts a recording proxy (`runner/proxy.mjs`) on `127.0.0.1`. The drivers get the URL of the proxy as `RUSTYBAR_URL`.
+2. The proxy forwards each request to the server. It keeps a record of each request in the shape of the reference server: method, headers, query, the decoded batch, the schema errors, the status, the answer and its headers. The records hold no key.
+3. The proxy applies the faults of a scenario. A `status` or `html` fault answers with no call to the server. A `dropResponse` fault forwards the request, then closes the connection. A `delayMs` fault waits, then forwards the request.
+4. After the driver ends, the runner reads each accepted event through `GET /api/v1/projects/{project}/events/{event_id}`. The worker stores an event some time after the `202` answer, so the runner waits for it.
+5. The runner reads the issues of the events through `GET /api/v1/issues/{issue}`. `times_seen` counts only the events of the scenario. Thus a server that has older data gives the same result.
+
+The checks:
+
+- `ctx.events` has the event data that the client sent, for each item that the server accepted.
+- `ctx.issues` has the issues of the server, with `id`, `title`, `level` and `times_seen`.
+- `ctx.stored` has the answer of the API for each event.
+- Each scenario also gets the check that the server stored each accepted event. A scenario can add a `checkServer(ctx)` function for the stored values.
+
+A real server has no control API. A scenario that changes the server config (`server` in the scenario file: the rate limit, the body limit or the item types) is skipped on the real server, with the reason.
+
+The server loads new keys on a timer. With `--project-per-scenario`, the runner makes all projects first. Then it waits until the server accepts the newest key.
+
+Example against a local server:
+
+```sh
+export RUSTYBAR_CONTRACT_SERVER_KEY=...   # from install --json or project:create --json
+export RUSTYBAR_CONTRACT_BROWSER_KEY=...
+export RUSTYBAR_CONTRACT_API_TOKEN=...    # from token:create --json
+node contract/runner/run.mjs --server-url http://127.0.0.1:8080
+```

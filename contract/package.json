@@ -10,7 +10,7 @@
   },
   "scripts": {
     "server": "node server/cli.mjs",
-    "test": "node --test server/test/",
+    "test": "node --test server/test/ runner/test/",
     "contract": "node runner/run.mjs"
   },
   "dependencies": {
