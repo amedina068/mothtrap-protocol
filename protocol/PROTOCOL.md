@@ -54,7 +54,7 @@ These words have one meaning in this file:
 |---|---|
 | Method | `POST`. The browser preflight uses `OPTIONS`. |
 | Path | `/api/ingest/v1/batch`. The server also accepts `/api/ingest/v1/batch/`. |
-| Scheme | HTTPS in production. HTTP works for `localhost` and for tests. |
+| Scheme | HTTPS. A server SDK can use HTTP for an internal host only (see "The scheme" below). |
 | Body | One JSON object, UTF-8 (section 5). |
 | `Content-Type` | `application/json`. A browser can send `text/plain;charset=UTF-8` (section 4). Other types get `415`. |
 | `Content-Encoding` | None, `gzip` or `zstd`. |
@@ -64,6 +64,21 @@ These words have one meaning in this file:
 The path has no project id. The key tells the server the project.
 
 The path does not collide with the routes of today. `/api/{project_id}/envelope/` and `/api/{project_id}/store/` have 3 segments. The REST API is under `/api/v1`. The ingest route group gets the new path, so it has no session, no CSRF and no Inertia. `ExceptIngest` (`src/ingest/http/except_ingest.rs`) must also skip the new path.
+
+### The scheme
+
+An SDK sends the key in each request. On plain HTTP, each network hop between the app and the server can read the key. Thus an SDK uses HTTPS for a public host.
+
+A server SDK can use HTTP for an internal host. An app in Docker often reaches the server by a service name on a private network, with no TLS. These hosts are internal:
+
+- `localhost`, and a name that ends in `.localhost`, `.test`, `.internal` or `.local`.
+- A name with no dot, for example `rustybar`. Docker Compose gives each service a name of this form.
+- A loopback or private IPv4 address: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
+- The IPv6 loopback `::1`, and a unique local IPv6 address (`fc00::/7`).
+
+All other hosts need HTTPS. Link-local addresses (`169.254.0.0/16` and `fe80::/10`) are not internal hosts, because cloud metadata services use them. An SDK reads the host from the URL text only. It does not use DNS for this check. If the URL breaks these rules, the SDK logs one error and sends nothing.
+
+A browser SDK uses the URL that the app gives it. This rule does not apply to browser SDKs.
 
 ### Compression
 
