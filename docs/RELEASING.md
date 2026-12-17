@@ -39,6 +39,6 @@ Do not move or delete a tag after an SDK repo pins it.
 
 `PLAN.md` gives the gates:
 
-- The contract suite passes against the rustybar image of `protocol/server.lock`. Today the lock has no server tag, because the server has no v1 endpoint yet.
+- The contract suite passes against the rustybar image of `protocol/server.lock`. Today the lock has the pre-release `v0.4.0-beta.1`.
 - Two owner apps ran the SDKs in production for two weeks.
 - The README of each package has the support table.

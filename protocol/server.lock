@@ -1,7 +1,7 @@
 {
   "protocol": "1.0",
-  "server_tag": null,
-  "image_digest": null,
+  "server_tag": "v0.4.0-beta.1",
+  "image_digest": "sha256:dda27543419c098ad5a388241ea6be3aa2595e72b0e062ae5bc7acedeadde412",
   "schema_path": "docs/ingest-v1.schema.json",
-  "note": "The rustybar server has no v1 endpoint yet. When a server tag has docs/ingest-v1.schema.json, set server_tag to that tag. Then scripts/check-schema.mjs compares the two copies."
+  "note": "server_tag is the first rustybar release with the v1 endpoint: the pre-release v0.4.0-beta.1. image_digest is the digest of its multi-platform image ghcr.io/amedina068/rustybar:0.4.0-beta.1. scripts/check-schema.mjs compares protocol/ingest-v1.schema.json with docs/ingest-v1.schema.json of server_tag."
 }
