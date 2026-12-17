@@ -187,7 +187,7 @@ The runner gives the command these environment variables:
 | `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query. |
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
 | `browser_bundle_hash` | Throws the same error from `app-aaaa1111.js` and `app-bbbb2222.js`. | One issue. |
-| `server_key_in_browser` | Uses the server key in a page and throws 3 errors. Prints `sdk_errors`. | One request with `403 server_key_in_browser`. `sdk_errors` = 1. |
+| `server_key_in_browser` | Uses the server key in a page and throws 3 errors. Prints `sdk_errors`. | No request. The SDK sends nothing with a server key. `sdk_errors` = 1. |
 | `vue_error_handler` | A component `CheckoutForm` throws. The app has its own `errorHandler`. Prints `previous_handler_called`. | The event has the component and the lifecycle. The old handler ran. |
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
 | `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. |
