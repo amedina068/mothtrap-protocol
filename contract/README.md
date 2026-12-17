@@ -57,6 +57,8 @@ node contract/server/cli.mjs --port 8787
 
 The first line on stdout is JSON with the URL and the test keys. Add `--lenient` to accept a batch that does not match the schema, as the rustybar server does.
 
+The server listens only on a loopback address, for example `127.0.0.1`, because the control API has no authentication. If `--host` is not a loopback address, the server stops with exit code 2. To listen on another address on a closed network, add `--allow-remote`.
+
 The server knows these keys:
 
 | Key | Scope | Active |
@@ -72,7 +74,7 @@ It obeys `PROTOCOL.md`:
 
 - The key checks of section 3, in order: the failure limit of the client address, `missing_key`, `malformed_key`, `invalid_key`, `key_disabled`, `server_key_in_browser`, `key_in_query`, `spool_full`.
 - The CORS answers of section 4. The preflight gets `204`.
-- The body rules: `Content-Type`, `Content-Encoding` (`gzip`, `zstd`, `deflate`, `br`), the 20 MiB limit before and after the decode, `invalid_json`, `invalid_batch`, `too_many_items`.
+- The body rules: `Content-Type`, `Content-Encoding` (`gzip`, `zstd`, `deflate`, `br`), the 20 MiB limit before and after the decode, `invalid_json`, `invalid_batch`, `too_many_items`. The server reads the body only after the key checks. Thus the record of a refused key has no `raw_bytes`.
 - The item results of section 6: `invalid_item`, `unsupported_item_type`, `item_type_not_allowed`, `item_too_large`, `rate_limited`. A batch with no accepted item gets `422 no_item_accepted`.
 - The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Rustybar-Rate-Limits`.
 - Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event.
@@ -89,13 +91,19 @@ It also has a small model of the grouping (`server/grouping.mjs`). The model rea
 
 ## The control API
 
+The control API is for test tools only. A web page cannot call it:
+
+- Each request must have the header `rustybar-control: 1`. Without it, the server answers `403 control_header_required`. `server.mjs` exports the header as `CONTROL_HEADERS`.
+- The answers have no CORS headers.
+- The `Host` of the request must be a loopback name, for example `127.0.0.1` or `localhost`. Else the server answers `403 control_host_not_allowed`. This stops DNS rebinding. `--allow-remote` turns this check off.
+
 | Request | Effect |
 |---|---|
-| `GET /__control/requests` | Each request to the ingest path: method, headers, query, status, the decoded batch, the answer. |
+| `GET /__control/requests` | Each request to the ingest path: method, headers, query, status, the decoded batch, the answer. The server keeps the newest `maxRequests` records (default 1,000). |
 | `GET /__control/events` | Each accepted event, one for each id, with the count of duplicates. |
 | `GET /__control/issues` | The groups of the grouping model, with `times_seen`. |
 | `POST /__control/reset` | Clears all state. |
-| `POST /__control/config` | Changes the config: `strict`, `rateLimitPerMinute`, `supportedTypes`, `spoolFull`, `maxBodyBytes`, `maxItemBytes`, `failureLimit`, `keys`. |
+| `POST /__control/config` | Changes the config: `strict`, `rateLimitPerMinute`, `supportedTypes`, `spoolFull`, `maxBodyBytes`, `maxItemBytes`, `failureLimit`, `maxRequests`, `keys`. |
 | `POST /__control/faults` | Adds faults. Each fault applies to one `POST`, in order. |
 
 A fault is one of these objects:
@@ -146,7 +154,7 @@ The runner gives the command these environment variables:
 | `RUSTYBAR_SERVER_KEY`, `RUSTYBAR_BROWSER_KEY` | The active keys. |
 | `RUSTYBAR_DISABLED_SERVER_KEY`, `RUSTYBAR_DISABLED_BROWSER_KEY` | The disabled keys. |
 | `RUSTYBAR_DOWN_URL` | A URL with no server, for the "server is down" case. |
-| `RUSTYBAR_CONTROL_URL` | The base URL of the control API. |
+| `RUSTYBAR_CONTROL_URL` | The base URL of the control API. Send the header `rustybar-control: 1` with each request. |
 | `RUSTYBAR_RELEASE`, `RUSTYBAR_ENVIRONMENT` | `contract@1.2.3` and `contract`. |
 | `RUSTYBAR_SCENARIO` | The scenario name. |
 

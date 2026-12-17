@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import zlib from "node:zlib";
-import { createReferenceServer, TEST_KEYS } from "../server.mjs";
+import { spawn } from "node:child_process";
+import http from "node:http";
+import { fileURLToPath } from "node:url";
+import { CONTROL_HEADERS, createReferenceServer, TEST_KEYS } from "../server.mjs";
 import { fingerprintOf, javascriptModule, normalizeFunction } from "../grouping.mjs";
 
 const reference = createReferenceServer();
@@ -11,7 +14,7 @@ before(async () => {
   base = await reference.listen();
 });
 after(() => reference.close());
-beforeEach(() => fetch(`${base}/__control/reset`, { method: "POST" }));
+beforeEach(() => fetch(`${base}/__control/reset`, { method: "POST", headers: CONTROL_HEADERS }));
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -49,6 +52,7 @@ function post(body, { key = TEST_KEYS.server, headers = {}, query = "", raw } = 
 async function control(path, body) {
   const response = await fetch(`${base}/__control/${path}`, {
     method: body === undefined ? "GET" : "POST",
+    headers: CONTROL_HEADERS,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return response.json();
@@ -350,6 +354,110 @@ describe("the control API", () => {
     assert.equal(issues.length, 1);
     assert.equal(issues[0].times_seen, 3);
     assert.equal(issues[0].title, "RuntimeException: x");
+  });
+});
+
+/** A raw request, so that a test can set the Host header. */
+function rawRequest(path, { method = "GET", headers = {} } = {}) {
+  const url = new URL(path, base);
+  return new Promise((resolve, reject) => {
+    const request = http.request(url, { method, headers }, (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve({ status: response.statusCode, headers: response.headers, body }));
+    });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+describe("the control API is for local test tools only (J11)", () => {
+  test("a request without the control header gets 403 and no CORS header", async () => {
+    const response = await fetch(`${base}/__control/requests`);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+    assert.equal((await response.json()).error.code, "control_header_required");
+    const reset = await fetch(`${base}/__control/reset`, { method: "POST" });
+    assert.equal(reset.status, 403);
+  });
+
+  test("a request with the control header gets no CORS header", async () => {
+    const response = await fetch(`${base}/__control/requests`, { headers: CONTROL_HEADERS });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+  });
+
+  test("a preflight to the control API gets no CORS header", async () => {
+    const response = await fetch(`${base}/__control/config`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://evil.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "rustybar-control",
+      },
+    });
+    assert.notEqual(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+    assert.equal(response.headers.get("access-control-allow-headers"), null);
+  });
+
+  test("a Host that is not a loopback name gets 403 (DNS rebinding)", async () => {
+    const response = await rawRequest("/__control/requests", {
+      headers: { ...CONTROL_HEADERS, host: "rebind.evil.example" },
+    });
+    assert.equal(response.status, 403);
+    const local = await rawRequest("/__control/requests", {
+      headers: { ...CONTROL_HEADERS, host: `localhost:${new URL(base).port}` },
+    });
+    assert.equal(local.status, 200);
+  });
+
+  test("a refused key does not make the server read the body", async () => {
+    const response = await post(batch([{ type: "event", id: uuid(1), data: event() }]), {
+      key: "rbs_99999999999999999999999999999999",
+    });
+    assert.equal(response.status, 403);
+    const [record] = await control("requests");
+    assert.equal(record.status, 403);
+    assert.equal(record.raw_bytes, undefined);
+  });
+
+  test("the server keeps the newest maxRequests records", async () => {
+    await control("config", { maxRequests: 3 });
+    for (const n of [1, 2, 3, 4, 5]) await fetch(`${base}/nothing/${n}`);
+    const requests = await control("requests");
+    assert.deepEqual(
+      requests.map((request) => request.path),
+      ["/nothing/3", "/nothing/4", "/nothing/5"],
+    );
+  });
+});
+
+describe("the CLI (J11)", () => {
+  const cli = fileURLToPath(new URL("../cli.mjs", import.meta.url));
+  const start = (args) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [cli, "--port", "0", ...args]);
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        if (stdout.includes("\n")) child.kill("SIGTERM");
+      });
+      child.stderr.on("data", (chunk) => (stderr += chunk));
+      child.on("exit", (code) => resolve({ code, stdout, stderr }));
+    });
+
+  test("it refuses a host that is not loopback", async () => {
+    const result = await start(["--host", "0.0.0.0"]);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /--allow-remote/);
+    assert.equal(result.stdout, "");
+  });
+
+  test("--allow-remote accepts a host that is not loopback", async () => {
+    const result = await start(["--host", "0.0.0.0", "--allow-remote"]);
+    assert.match(result.stdout, /"url":"http:\/\/0\.0\.0\.0:\d+"/);
   });
 });
 

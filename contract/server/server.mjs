@@ -4,7 +4,9 @@
 // the key checks, the CORS answers, the body decode, the batch shape, the
 // schema validation, the per-item results, the error codes and the rate-limit
 // headers. It keeps everything in memory. A control API under /__control/
-// lets the tests read what arrived and inject faults.
+// lets the tests read what arrived and inject faults. The control API has no
+// CORS. It answers only a request with the header "rustybar-control: 1" and a
+// loopback Host, so that a web page cannot call it.
 //
 // It is a test tool. It is not the rustybar server, and it does not store
 // events in a database.
@@ -35,7 +37,11 @@ const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const BATCH_PATH = /^\/api\/ingest\/v1\/batch\/?$/;
 const ANY_VERSION_PATH = /^\/api\/ingest\/[^/]+\/batch\/?$/;
 const MAX_ITEMS = 100;
-const MAX_DRAIN_BYTES = 50 * MIB;
+const MAX_CONTROL_BODY_BYTES = MIB;
+
+/** The header that each request to the control API must send. */
+export const CONTROL_HEADERS = Object.freeze({ "rustybar-control": "1" });
+const LOOPBACK_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i;
 
 /** Item types and the key scopes that can send them (PROTOCOL.md, section 3). */
 const TYPE_SCOPES = {
@@ -97,6 +103,8 @@ function defaultConfig() {
     failureLimit: 20,
     failureWindowSeconds: 60,
     projectId: 1,
+    /** The count of request records that the server keeps. Older ones go. */
+    maxRequests: 1000,
     docsUrl: "http://localhost/docs/ingest/v1",
     keys: [
       { key: TEST_KEYS.server, scope: "server", active: true },
@@ -184,19 +192,25 @@ function corsHeaders() {
   };
 }
 
-function readBody(req) {
+/**
+ * Reads the body. Resolves null when the body is larger than maxBytes. Then
+ * the server keeps no more of it, and Node discards the rest.
+ */
+function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on("data", (chunk) => {
+    const onData = (chunk) => {
       size += chunk.length;
-      if (size > MAX_DRAIN_BYTES) {
-        req.destroy();
-        reject(new Error("The body is larger than the drain limit."));
+      if (size > maxBytes) {
+        req.off("data", onData);
+        req.resume();
+        resolve(null);
         return;
       }
       chunks.push(chunk);
-    });
+    };
+    req.on("data", onData);
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
@@ -207,9 +221,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * Creates a reference server. Call listen() to start it.
  *
- * @param {{ host?: string, port?: number, config?: object }} [options]
+ * @param {{ host?: string, port?: number, config?: object, allowRemote?: boolean }} [options]
+ *   allowRemote: true lets the control API answer a Host that is not a
+ *   loopback name. Use it only on a closed network.
  */
 export function createReferenceServer(options = {}) {
+  const allowRemote = options.allowRemote === true;
   const validators = compileValidators();
   let state = newState();
   const baseConfig = options.config ?? {};
@@ -277,6 +294,21 @@ export function createReferenceServer(options = {}) {
     }
   }
 
+  /** Reads the body into the record. Returns false when it is over the limit. */
+  async function readIngestBody(req, entry) {
+    const raw = await readBody(req, state.config.maxBodyBytes);
+    if (raw === null) return false;
+    entry.raw = raw;
+    entry.raw_bytes = raw.length;
+    return true;
+  }
+
+  function record(entry) {
+    state.requests.push(entry);
+    const extra = state.requests.length - Math.max(1, state.config.maxRequests);
+    if (extra > 0) state.requests.splice(0, extra);
+  }
+
   async function handleIngest(req, res, url, entry) {
     const now = Date.now();
     const cors = corsHeaders();
@@ -329,6 +361,7 @@ export function createReferenceServer(options = {}) {
     entry.fault = fault ?? null;
     if (fault) {
       // Keep the batch of a faulted request, so that a check can read its ids.
+      if (!(await readIngestBody(req, entry))) return fail(413, "body_too_large");
       try {
         entry.batch = JSON.parse(
           decodeBody(entry.raw, req.headers["content-encoding"], state.config.maxBodyBytes).toString("utf8"),
@@ -406,8 +439,11 @@ export function createReferenceServer(options = {}) {
     if (mediaType !== "application/json" && mediaType !== "text/plain") {
       return fail(415, "unsupported_media_type");
     }
+    // The server reads the body only after the key checks.
+    if (entry.raw === undefined && !(await readIngestBody(req, entry))) {
+      return fail(413, "body_too_large");
+    }
     const raw = entry.raw;
-    if (raw.length > state.config.maxBodyBytes) return fail(413, "body_too_large");
     let decoded;
     try {
       decoded = decodeBody(raw, req.headers["content-encoding"], state.config.maxBodyBytes);
@@ -565,17 +601,32 @@ export function createReferenceServer(options = {}) {
   }
 
   async function handleControl(req, res, url) {
+    // No CORS header: a web page cannot read an answer of the control API.
     const reply = (status, body) => {
-      res.writeHead(status, {
-        "content-type": "application/json",
-        "access-control-allow-origin": "*",
-      });
+      res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     };
+    if (req.headers["rustybar-control"] !== "1") {
+      return reply(403, {
+        error: {
+          code: "control_header_required",
+          message: "Send the header rustybar-control: 1. The control API is for test tools only.",
+        },
+      });
+    }
+    if (!allowRemote && !LOOPBACK_HOST.test(req.headers.host ?? "")) {
+      return reply(403, {
+        error: {
+          code: "control_host_not_allowed",
+          message: "The control API answers only a loopback Host, for example 127.0.0.1.",
+        },
+      });
+    }
     const route = `${req.method} ${url.pathname.replace(/\/$/, "")}`;
     let input = {};
     if (req.method === "POST") {
-      const raw = await readBody(req);
+      const raw = await readBody(req, MAX_CONTROL_BODY_BYTES);
+      if (raw === null) return reply(413, { error: { code: "body_too_large" } });
       input = raw.length ? JSON.parse(raw.toString("utf8")) : {};
     }
     switch (route) {
@@ -608,21 +659,12 @@ export function createReferenceServer(options = {}) {
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://reference.local");
+    const control = url.pathname.startsWith("/__control/");
     try {
-      if (url.pathname.startsWith("/__control/")) {
-        if (req.method === "OPTIONS") {
-          res.writeHead(204, {
-            "access-control-allow-origin": "*",
-            "access-control-allow-methods": "GET, POST, OPTIONS",
-            "access-control-allow-headers": "content-type",
-          });
-          res.end();
-          return;
-        }
+      if (control) {
         await handleControl(req, res, url);
         return;
       }
-      const raw = await readBody(req);
       const entry = {
         at: new Date().toISOString(),
         received_ms: Date.now(),
@@ -630,17 +672,20 @@ export function createReferenceServer(options = {}) {
         path: url.pathname,
         query: Object.fromEntries(url.searchParams),
         headers: { ...req.headers },
-        raw_bytes: raw.length,
-        raw,
         batch: null,
         status: null,
       };
-      state.requests.push(entry);
-      await handleIngest(req, res, url, entry);
+      record(entry);
+      try {
+        await handleIngest(req, res, url, entry);
+      } finally {
+        // The record keeps the decoded batch. The raw body is not needed more.
+        delete entry.raw;
+      }
       if (entry.dropped_response) res.socket?.destroy();
     } catch (error) {
       if (!res.headersSent) {
-        res.writeHead(500, { "content-type": "application/json", ...corsHeaders() });
+        res.writeHead(500, { "content-type": "application/json", ...(control ? {} : corsHeaders()) });
         res.end(
           JSON.stringify({ error: { code: "internal_error", message: String(error?.message) } }),
         );
