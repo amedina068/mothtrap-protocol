@@ -124,6 +124,8 @@ The prefix tells a person, a log scrubber and a secret scanner what the key is. 
 
 The `Origin` rule finds a server key that an app put into its front-end bundle by mistake. The server refuses the request and the dashboard shows the refusal on the Keys page (PLAN.md, slice S7). A non-browser client can forge `Origin`. Thus this rule is an aid for honest apps, not a security barrier.
 
+A browser SDK must not send with a server key. If the key starts with `rbs_`, the SDK turns itself off before the first request and logs one error. Thus the secret key does not go into the query string, the access logs or the proxy logs.
+
 ### The map to `project_keys`
 
 The table `project_keys` (`docs/schema.md`) keeps its columns. v1 adds one value of `kind` and two values of `scope`:
