@@ -256,6 +256,14 @@ The server drops an unknown top-level field and an unknown field of an item. Sec
 
 Some clients have a wrong clock, mostly browsers. When `sent_at` and the time of the server differ by more than 60 seconds, the worker moves each time of the event by the difference: `timestamp` and each breadcrumb `timestamp`. The worker writes the difference in seconds into `contexts.rustybar.clock_skew_seconds`. A difference of 60 seconds or less changes nothing.
 
+The time of the server is `received_at`, the time when the server received the request. The difference is `received_at` minus `sent_at`. The worker moves each time by the full difference, with its fraction.
+
+`contexts.rustybar.clock_skew_seconds` is an integer. It is the difference in whole seconds, with the fraction dropped. A positive value means that the clock of the client is behind the clock of the server. A negative value means that the clock of the client is ahead. When the worker does no correction, the event has no `clock_skew_seconds`.
+
+For example, `sent_at` is `10:03:00.300Z` and `received_at` is `10:05:00.300Z`. The difference is 120 seconds. The event `timestamp` `10:02:59.870Z` becomes `10:04:59.870Z`, and `clock_skew_seconds` is `120`.
+
+If `sent_at` is missing or is not a valid time, the worker does no correction.
+
 ### Example with curl
 
 ```sh
