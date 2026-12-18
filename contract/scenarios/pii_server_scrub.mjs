@@ -5,7 +5,7 @@ const SECRETS = ["hunter2-secret", "session-secret-cookie", "secret-auth-token"]
 export default {
   name: "pii_server_scrub",
   description:
-    "A request with a password field, a session cookie and an Authorization token. With request_body 'always', no secret leaves the app. The real server must also scrub them when the SDK scrub is off. Only the rustybar image can prove that part.",
+    "A request with a password field, a session cookie and an Authorization token. With request_body 'always', no secret leaves the app. The real server must also scrub them when the SDK scrub is off. Only the Mothtrap image can prove that part.",
   check(ctx) {
     ctx.onlyEvent();
     const wire = JSON.stringify(ctx.posts.map((request) => request.batch));

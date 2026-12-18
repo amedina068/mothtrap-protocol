@@ -1,8 +1,37 @@
-# The rustybar ingest protocol, version 1
+# The Mothtrap ingest protocol, version 1
 
 Status: approved by the owner on 2026-12-16. This copy is the source for the SDKs in this repo. The server repo gets the same text as `docs/ingest-v1.md`.
 
-On 2026-12-16 the owner decided that rustybar stops its compatibility with the Sentry and Rollbar SDKs. rustybar gets its own SDKs and its own ingest protocol. This file defines that protocol. `PLAN.md` in the same folder gives the SDKs, the server work, the migration and the slices.
+This file describes protocol 1.1. Mothtrap server v0.5.0 is the first server with protocol 1.1.
+
+On 2026-12-16 the owner decided that the server stops its compatibility with the Sentry and Rollbar SDKs. Mothtrap gets its own SDKs and its own ingest protocol. This file defines that protocol. `PLAN.md` in the same folder gives the SDKs, the server work, the migration and the slices.
+
+## Changes in 1.1
+
+Protocol 1.1 changes the product name from rustybar to Mothtrap. The meaning of each field, code and header stays the same.
+
+| Item | Name in 1.0 | Name in 1.1 |
+|---|---|---|
+| Server key prefix | `rbs_` | `mts_` |
+| Browser key prefix | `rbp_` | `mtp_` |
+| Protocol header | `Rustybar-Protocol` | `Mothtrap-Protocol` |
+| Rate limit header | `Rustybar-Rate-Limits` | `Mothtrap-Rate-Limits` |
+| Server context | `contexts.rustybar` | `contexts.mothtrap` |
+| SDK name | `rustybar.<language>` | `mothtrap.<language>` |
+| Env names | `RUSTYBAR_*` | `MOTHTRAP_*` |
+
+The old names stay valid until server v1.0.0. These rules apply until then:
+
+- The server accepts a key with the prefix `mts_`, `mtp_`, `rbs_` or `rbp_`. A key that exists keeps its prefix. A new key or a rotated key gets `mts_` or `mtp_`.
+- The server accepts a request with `Mothtrap-Protocol` or with `Rustybar-Protocol`.
+- Each answer has `Mothtrap-Protocol` and `Rustybar-Protocol` with the same value. An answer with `Mothtrap-Rate-Limits` also has `Rustybar-Rate-Limits` with the same value. The CORS answers allow and expose both names.
+- An SDK sends `Mothtrap-Protocol`. In an answer, it reads the new name first. If the answer has only the old name, the SDK reads the old name. A server older than v0.5.0 sends only the old names.
+- New events get `contexts.mothtrap`. Events that the server stored before v0.5.0 keep `contexts.rustybar`. Both contexts belong to the server. The server drops both when an SDK sends them.
+- `sdk.name` can start with `mothtrap.` or with `rustybar.`. An SDK of protocol 1.1 sends `mothtrap.`.
+- An SDK reads the `MOTHTRAP_*` env names first. It reads the `RUSTYBAR_*` env names as a fallback. For example, it reads `MOTHTRAP_URL` first, then `RUSTYBAR_URL`.
+- The later item types move one minor version: `deploy` is 1.2, `check_in` is 1.3 and `feedback` is 1.4.
+
+A server older than v0.5.0 does not allow the header `Mothtrap-Protocol` in its CORS preflight answer. A browser SDK that sends this header to such a server gets no answer. The default browser form (section 4) sends no custom header, so it works with each server.
 
 ## Contents
 
@@ -31,7 +60,7 @@ The protocol has these goals:
 
 - One endpoint, one JSON body shape, one key header. An SDK author can read this file and write a client in one day.
 - The server keeps its event model (`docs/event-model.md`), its grouping and its tables. The protocol is a new input to the same pipeline.
-- One rustybar instance stores events from the old Sentry and Rollbar SDKs and from the new rustybar SDKs at the same time. An error that moves from rollbar-laravel to rustybar-laravel stays in its issue.
+- One Mothtrap instance stores events from the old Sentry and Rollbar SDKs and from the new Mothtrap SDKs at the same time. An error that moves from rollbar-laravel to mothtrap-laravel stays in its issue.
 - The server is liberal and the SDK is strict. The server accepts a missing optional field and fills a default. An SDK must send every field that this file marks "SDK must send".
 - A key never goes into the body. The server checks the key before it reads the body.
 
@@ -42,8 +71,8 @@ These words have one meaning in this file:
 | batch | One HTTP request body. It holds 1 to 100 items. |
 | item | One unit in a batch: an event, and later a deploy, a check-in or a feedback. |
 | event | One error or one log message that an app captured. |
-| key | A project key of kind `rustybar`. It has the scope `server` or `browser`. |
-| SDK | A client library that sends batches, for example `rustybar/rustybar-laravel`. |
+| key | A project key of kind `rustybar` (section 3). It has the scope `server` or `browser`. |
+| SDK | A client library that sends batches, for example `mothtrap/mothtrap-laravel`. |
 | model | The normalized event that the worker writes into `events.payload`. |
 
 ---
@@ -58,8 +87,8 @@ These words have one meaning in this file:
 | Body | One JSON object, UTF-8 (section 5). |
 | `Content-Type` | `application/json`. A browser can send `text/plain;charset=UTF-8` (section 4). Other types get `415`. |
 | `Content-Encoding` | None, `gzip` or `zstd`. |
-| Protocol header | `Rustybar-Protocol: 1.0` (the minor version that the SDK speaks). |
-| `User-Agent` | `<sdk name>/<sdk version>`, for example `rustybar.php.laravel/1.0.0`. A browser keeps its own `User-Agent`. |
+| Protocol header | `Mothtrap-Protocol: 1.1` (the minor version that the SDK speaks). Until server v1.0.0, the server also accepts `Rustybar-Protocol`. |
+| `User-Agent` | `<sdk name>/<sdk version>`, for example `mothtrap.php.laravel/1.0.0`. A browser keeps its own `User-Agent`. |
 
 The path has no project id. The key tells the server the project.
 
@@ -72,7 +101,7 @@ An SDK sends the key in each request. On plain HTTP, each network hop between th
 A server SDK can use HTTP for an internal host. An app in Docker often reaches the server by a service name on a private network, with no TLS. These hosts are internal:
 
 - `localhost`, and a name that ends in `.localhost`, `.test`, `.internal` or `.local`.
-- A name with no dot, for example `rustybar`. Docker Compose gives each service a name of this form.
+- A name with no dot, for example `mothtrap`. Docker Compose gives each service a name of this form.
 - A loopback or private IPv4 address: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
 - The IPv6 loopback `::1`, and a unique local IPv6 address (`fc00::/7`).
 
@@ -120,26 +149,30 @@ A key is a prefix plus 32 lowercase hex characters (128 random bits):
 
 | Scope | Prefix | Example |
 |---|---|---|
-| `server` | `rbs_` | `rbs_4f1c0e9a7b2d4c6e8a0b1c2d3e4f5a6b` |
-| `browser` | `rbp_` | `rbp_9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b` |
+| `server` | `mts_` | `mts_4f1c0e9a7b2d4c6e8a0b1c2d3e4f5a6b` |
+| `browser` | `mtp_` | `mtp_9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b` |
 
-The prefix tells a person, a log scrubber and a secret scanner what the key is. A key that does not match `^rb[sp]_[0-9a-f]{32}$` gets `401` with the code `malformed_key`. The server does not look up such a key.
+The prefix tells a person, a log scrubber and a secret scanner what the key is.
+
+The keys of protocol 1.0 have the prefixes `rbs_` (server) and `rbp_` (browser). These keys stay valid until server v1.0.0. A key keeps its prefix. A new key or a rotated key gets `mts_` or `mtp_`.
+
+A key that does not match `^(mt|rb)[sp]_[0-9a-f]{32}$` gets `401` with the code `malformed_key`. The server does not look up such a key.
 
 ### What each scope can do
 
 | Action | `server` | `browser` |
 |---|---|---|
 | Send `event` items | yes | yes |
-| Send `feedback` items (protocol 1.3) | yes | yes |
-| Send `deploy` items (protocol 1.1) | yes | no |
-| Send `check_in` items (protocol 1.2) | yes | no |
+| Send `feedback` items (protocol 1.4) | yes | yes |
+| Send `deploy` items (protocol 1.2) | yes | no |
+| Send `check_in` items (protocol 1.3) | yes | no |
 | Send from a page in a browser (the request has an `Origin` header) | no, `403 server_key_in_browser` | yes |
 | Ask the server to fill `user.ip_address` from the client address | yes | yes |
 | Key in the query string | no | yes |
 
 The `Origin` rule finds a server key that an app put into its front-end bundle by mistake. The server refuses the request and the dashboard shows the refusal on the Keys page (PLAN.md, slice S7). A non-browser client can forge `Origin`. Thus this rule is an aid for honest apps, not a security barrier.
 
-A browser SDK must not send with a server key. If the key starts with `rbs_`, the SDK turns itself off before the first request and logs one error. Thus the secret key does not go into the query string, the access logs or the proxy logs.
+A browser SDK must not send with a server key. If the key starts with `mts_` or `rbs_`, the SDK turns itself off before the first request and logs one error. Thus the secret key does not go into the query string, the access logs or the proxy logs.
 
 ### The map to `project_keys`
 
@@ -152,6 +185,8 @@ The table `project_keys` (`docs/schema.md`) keeps its columns. v1 adds one value
 | `rollbar` | `post_client_item` | `/api/1/item/`, browser platforms only | Legacy. Same as above. It has the role of a `browser` key. |
 | `rustybar` | `server` | `/api/ingest/v1/batch` | New in v0.4.0. |
 | `rustybar` | `browser` | `/api/ingest/v1/batch` | New in v0.4.0. |
+
+The value `rustybar` of `kind` keeps the name of protocol 1.0, because the stored keys have it.
 
 Rules:
 
@@ -187,7 +222,7 @@ A browser sends a "simple" request with no preflight when all of these are true:
 - `Content-Type` is `text/plain;charset=UTF-8`.
 - The request has no `Authorization`, no `Content-Encoding` and no custom header.
 
-The browser SDK uses this form by default. The key goes into `?key=`. The protocol version goes into the query too: `?key=rbp_...&protocol=1.0`. The server reads a `text/plain` body on this route as JSON.
+The browser SDK uses this form by default. The key goes into `?key=`. The protocol version goes into the query too: `?key=mtp_...&protocol=1.1`. The server reads a `text/plain` body on this route as JSON.
 
 ### Preflight answers
 
@@ -197,7 +232,7 @@ For `OPTIONS /api/ingest/v1/batch`, the server answers `204` with these headers:
 |---|---|
 | `Access-Control-Allow-Origin` | `*`. When the browser key has `allowed_origins` (later), the matching origin. |
 | `Access-Control-Allow-Methods` | `POST, OPTIONS` |
-| `Access-Control-Allow-Headers` | `authorization, content-type, content-encoding, rustybar-protocol` |
+| `Access-Control-Allow-Headers` | `authorization, content-type, content-encoding, mothtrap-protocol, rustybar-protocol` |
 | `Access-Control-Max-Age` | `3600` |
 
 Each `POST` answer has these headers:
@@ -205,7 +240,7 @@ Each `POST` answer has these headers:
 | Header | Value |
 |---|---|
 | `Access-Control-Allow-Origin` | Same rule as the preflight. |
-| `Access-Control-Expose-Headers` | `retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset, rustybar-rate-limits, rustybar-protocol, deprecation, sunset` |
+| `Access-Control-Expose-Headers` | `retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset, mothtrap-rate-limits, mothtrap-protocol, rustybar-rate-limits, rustybar-protocol, deprecation, sunset` |
 
 The server never sends `Access-Control-Allow-Credentials`. A browser SDK sends with `credentials: "omit"`.
 
@@ -219,12 +254,12 @@ The server never sends `Access-Control-Allow-Credentials`. A browser SDK sends w
 {
   "sent_at": "2026-12-16T10:00:00.250Z",
   "sdk": {
-    "name": "rustybar.php.laravel",
+    "name": "mothtrap.php.laravel",
     "version": "1.0.0",
     "integrations": ["exception_handler", "log_channel", "queue", "console"],
     "packages": [
-      { "name": "composer:rustybar/rustybar-php", "version": "1.0.0" },
-      { "name": "composer:rustybar/rustybar-laravel", "version": "1.0.0" }
+      { "name": "composer:mothtrap/mothtrap-php", "version": "1.0.0" },
+      { "name": "composer:mothtrap/mothtrap-laravel", "version": "1.0.0" }
     ]
   },
   "items": [
@@ -241,7 +276,7 @@ The server never sends `Access-Control-Allow-Credentials`. A browser SDK sends w
 |---|---|---|
 | `sent_at` | SDK must send | RFC 3339 time when the SDK sent the request. The server uses it to correct the clock of the client (below). |
 | `sdk` | SDK must send | The SDK that sent the batch. The server copies it into each event. If it is missing, the model gets `{"name": "unknown"}`. |
-| `sdk.name` | yes, in `sdk` | `rustybar.<language>[.<framework>]`, for example `rustybar.javascript.vue`. Maximum 64 characters. |
+| `sdk.name` | yes, in `sdk` | `mothtrap.<language>[.<framework>]`, for example `mothtrap.javascript.vue`. Maximum 64 characters. The server also accepts the prefix `rustybar.` of protocol 1.0. |
 | `sdk.version` | SDK must send | Semver of the SDK. |
 | `sdk.integrations` | no | The names of the active integrations. |
 | `sdk.packages` | no | The packages of the SDK, with `composer:`, `npm:` or `pypi:` in front of the name. |
@@ -254,11 +289,11 @@ The server drops an unknown top-level field and an unknown field of an item. Sec
 
 ### The clock correction
 
-Some clients have a wrong clock, mostly browsers. When `sent_at` and the time of the server differ by more than 60 seconds, the worker moves each time of the event by the difference: `timestamp` and each breadcrumb `timestamp`. The worker writes the difference in seconds into `contexts.rustybar.clock_skew_seconds`. A difference of 60 seconds or less changes nothing.
+Some clients have a wrong clock, mostly browsers. When `sent_at` and the time of the server differ by more than 60 seconds, the worker moves each time of the event by the difference: `timestamp` and each breadcrumb `timestamp`. The worker writes the difference in seconds into `contexts.mothtrap.clock_skew_seconds`. A difference of 60 seconds or less changes nothing.
 
 The time of the server is `received_at`, the time when the server received the request. The difference is `received_at` minus `sent_at`. The worker moves each time by the full difference, with its fraction.
 
-`contexts.rustybar.clock_skew_seconds` is an integer. It is the difference in whole seconds, with the fraction dropped. A positive value means that the clock of the client is behind the clock of the server. A negative value means that the clock of the client is ahead. When the worker does no correction, the event has no `clock_skew_seconds`.
+`contexts.mothtrap.clock_skew_seconds` is an integer. An event that the server stored before v0.5.0 has it in `contexts.rustybar.clock_skew_seconds`. It is the difference in whole seconds, with the fraction dropped. A positive value means that the clock of the client is behind the clock of the server. A negative value means that the clock of the client is ahead. When the worker does no correction, the event has no `clock_skew_seconds`.
 
 For example, `sent_at` is `10:03:00.300Z` and `received_at` is `10:05:00.300Z`. The difference is 120 seconds. The event `timestamp` `10:02:59.870Z` becomes `10:04:59.870Z`, and `clock_skew_seconds` is `120`.
 
@@ -268,7 +303,7 @@ If `sent_at` is missing or is not a valid time, the worker does no correction.
 
 ```sh
 curl -sS -X POST "https://errors.example.com/api/ingest/v1/batch" \
-  -H "Authorization: Bearer rbs_4f1c0e9a7b2d4c6e8a0b1c2d3e4f5a6b" \
+  -H "Authorization: Bearer mts_4f1c0e9a7b2d4c6e8a0b1c2d3e4f5a6b" \
   -H "Content-Type: application/json" \
   -d '{"sdk":{"name":"curl","version":"1"},"items":[{"type":"event","data":{"level":"error","message":{"formatted":"Hello from curl"}}}]}'
 ```
@@ -285,7 +320,7 @@ The server answers `202 Accepted` when the batch has a valid shape and the serve
 
 ```json
 {
-  "protocol": "1.0",
+  "protocol": "1.1",
   "project_id": 12,
   "accepted": 1,
   "rejected": 1,
@@ -306,7 +341,7 @@ The server answers `202 Accepted` when the batch has a valid shape and the serve
 
 - `accepted` means that the item is in the spool. The worker writes it later. The worker can still drop it, for example a duplicate or an event that is larger than 1 MiB after normalization. The SDK does not see these drops. `/healthz` and the dead-letter folder show them.
 - A duplicate `id` gets `accepted` again (section 8).
-- `rustybar:test` uses `project_id` to print a link to the issue.
+- `mothtrap:test` uses `project_id` to print a link to the issue.
 
 When the shape is valid but the server accepted no item, the answer is `422` with the same body and an `error` object at the top level.
 
@@ -338,7 +373,7 @@ Each error answer has this body:
 | `403` | `key_in_query` | A server key in the query. | Turn off the client. Log one error. |
 | `403` | `server_key_in_browser` | A server key from a browser page. | Turn off the client. Log one error. |
 | `403` | `origin_not_allowed` | The origin is not in `allowed_origins` (later). | Turn off the client. Log one error. |
-| `404` | `unknown_version` | The path has a protocol version that the server does not know. A server older than v0.4.0 answers a plain `404`. | Turn off the client. Log "The rustybar server is older than v0.4.0". |
+| `404` | `unknown_version` | The path has a protocol version that the server does not know. A server older than v0.4.0 answers a plain `404`. | Turn off the client. Log "The Mothtrap server is older than v0.4.0". |
 | `405` | `method_not_allowed` | Not `POST` or `OPTIONS`. | Turn off the client. |
 | `408` | `body_timeout` | The body did not arrive in 30 seconds. | Retry (section 7). |
 | `413` | `body_too_large` | The body is larger than 20 MiB, before or after decompression. | If the batch has more than one item, split it and send the halves one time. Else drop it. |
@@ -361,7 +396,7 @@ An item can get `status: "rejected"` with one of these codes. The SDK never send
 | `code` | Cause |
 |---|---|
 | `invalid_item` | `id` is not a UUID, or `data` is not an object. |
-| `unsupported_item_type` | The server does not know the `type`. The answer also has a `Rustybar-Rate-Limits` entry with the reason `unsupported` (section 7). |
+| `unsupported_item_type` | The server does not know the `type`. The answer also has a `Mothtrap-Rate-Limits` entry with the reason `unsupported` (section 7). |
 | `item_type_not_allowed` | The key scope does not allow the type, for example a `deploy` with a browser key. |
 | `item_too_large` | The JSON of `data` is larger than 1 MiB. |
 | `rate_limited` | The batch has more items than the bucket has tokens. The server accepted the first items and refused the rest. |
@@ -374,7 +409,7 @@ The HTTP handler checks only the shape of each item. The worker does the full no
 
 ### The limits
 
-The limits of today stay: a token bucket for each key and for each project, from `rate_limit_per_minute`, with the default of `RUSTYBAR_DEFAULT_RATE_LIMIT`. One item takes one token.
+The limits of today stay: a token bucket for each key and for each project, from `rate_limit_per_minute`, with the default of `MOTHTRAP_DEFAULT_RATE_LIMIT` (`RUSTYBAR_DEFAULT_RATE_LIMIT` until server v1.0.0). One item takes one token.
 
 A batch can take more tokens than the bucket has. Then the server accepts the first items that fit and refuses the rest with the item code `rate_limited`. If no item fits, the answer is `429 rate_limited`. Today a request takes all its tokens or none. The v1 handler needs this partial rule. Without it, a batch of 100 items never fits a limit of 60 events each minute.
 
@@ -387,7 +422,8 @@ Each `202`, `422` and `429` answer has these headers:
 | `RateLimit-Limit` | The limit of the tightest bucket, in items each minute. |
 | `RateLimit-Remaining` | The whole tokens that stay in that bucket. |
 | `RateLimit-Reset` | The seconds until the bucket has one token. |
-| `Rustybar-Protocol` | The highest protocol version of the server, for example `1.0`. |
+| `Mothtrap-Protocol` | The highest protocol version of the server, for example `1.1`. |
+| `Rustybar-Protocol` | The same value as `Mothtrap-Protocol`. The server sends it until v1.0.0. |
 
 The names are the names of the early IETF draft for rate-limit headers. Many HTTP clients read them.
 
@@ -396,9 +432,10 @@ Each `429` and `503` answer also has:
 | Header | Value |
 |---|---|
 | `Retry-After` | Whole seconds. The server never sends an HTTP date. |
-| `Rustybar-Rate-Limits` | One entry or more for each item type, see below. |
+| `Mothtrap-Rate-Limits` | One entry or more for each item type, see below. |
+| `Rustybar-Rate-Limits` | The same value as `Mothtrap-Rate-Limits`. The server sends it until v1.0.0. |
 
-`Rustybar-Rate-Limits` is a list of entries, separated by commas. An entry is `<seconds>:<types>:<scope>[:<reason>]`:
+`Mothtrap-Rate-Limits` is a list of entries, separated by commas. An entry is `<seconds>:<types>:<scope>[:<reason>]`:
 
 - `<types>` is a list of item types separated by `;`. An empty list means all types.
 - `<scope>` is `key`, `project` or `server`.
@@ -407,11 +444,11 @@ Each `429` and `503` answer also has:
 Examples:
 
 ```text
-Rustybar-Rate-Limits: 12::project:rate_limited
-Rustybar-Rate-Limits: 86400:check_in;feedback:server:unsupported
+Mothtrap-Rate-Limits: 12::project:rate_limited
+Mothtrap-Rate-Limits: 86400:check_in;feedback:server:unsupported
 ```
 
-The second example tells an SDK that this server does not accept `check_in` and `feedback`. The SDK stops sending these types for one day. A `202` answer can also have this header when an item got `unsupported_item_type`. Thus a new SDK works with an old v0.4 server and does not send the same refused items again and again.
+The second example tells an SDK that this server does not accept `check_in` and `feedback`. The SDK stops sending these types for one day. A `202` answer can also have this header when an item got `unsupported_item_type`. Thus a new SDK works with an old v0.4 server and does not send the same refused items again and again. A server older than v0.5.0 sends only `Rustybar-Rate-Limits`. An SDK reads `Mothtrap-Rate-Limits` first, and `Rustybar-Rate-Limits` when the answer has no `Mothtrap-Rate-Limits`.
 
 ### The retry rules for SDKs
 
@@ -431,7 +468,7 @@ The wait before a retry:
 3. A long-running SDK (queue worker, Node, Python, browser) tries at most 3 retries. Then it drops the batch.
 4. A PHP SDK in a web request sends one time, with no retry. It must not hold the PHP worker. The connect timeout is 1 second and the total timeout is 2 seconds.
 
-While a `Retry-After` or a `Rustybar-Rate-Limits` entry is active, the SDK drops new items of the blocked types. It does not queue them. It counts the dropped items. A later protocol version can send these counts to the server.
+While a `Retry-After` or a `Mothtrap-Rate-Limits` entry is active, the SDK drops new items of the blocked types. It does not queue them. It counts the dropped items. A later protocol version can send these counts to the server.
 
 ---
 
@@ -619,6 +656,8 @@ The server PII rules (`docs/event-model.md`, "PII rules") run on each event, als
 
 Each other key is a free context. A free context must be an object. The server drops a context that is not an object.
 
+The contexts `mothtrap` and `rustybar` belong to the server. The server drops them when an SDK sends them.
+
 ### `trace`
 
 | Field | Type | Notes |
@@ -627,7 +666,7 @@ Each other key is a free context. A free context must be an object. The server d
 | `span_id` | string | 16 lowercase hex characters. |
 | `parent_span_id` | string | 16 lowercase hex characters. |
 
-rustybar has no tracing. The ids let a later version join an error to a trace of another tool, for example an OpenTelemetry collector. The SDKs read `traceparent` from the incoming request when it is there. They do not make ids by default.
+Mothtrap has no tracing. The ids let a later version join an error to a trace of another tool, for example an OpenTelemetry collector. The SDKs read `traceparent` from the incoming request when it is there. They do not make ids by default.
 
 ### Levels and OpenTelemetry
 
@@ -725,8 +764,8 @@ The server repo gets `docs/ingest-v1.schema.json` (JSON Schema draft 2020-12). T
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/amedina068/rustybar-protocol/raw/main/protocol/ingest-v1.schema.json",
-  "title": "rustybar ingest batch, protocol 1.0",
+  "$id": "https://github.com/amedina068/mothtrap-protocol/raw/main/protocol/ingest-v1.schema.json",
+  "title": "Mothtrap ingest batch, protocol 1.1",
   "type": "object",
   "required": ["sent_at", "sdk", "items"],
   "properties": {
@@ -758,7 +797,7 @@ The server repo gets `docs/ingest-v1.schema.json` (JSON Schema draft 2020-12). T
       "type": "object",
       "required": ["name", "version"],
       "properties": {
-        "name": { "type": "string", "pattern": "^rustybar\\.[a-z0-9_.]+$", "maxLength": 64 },
+        "name": { "type": "string", "pattern": "^(mothtrap|rustybar)\\.[a-z0-9_.]+$", "maxLength": 64 },
         "version": { "type": "string", "maxLength": 32 },
         "integrations": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
         "packages": {
@@ -957,21 +996,21 @@ A test in the server repo compares the numbers in this schema with `crates/inges
 
 ## 12. Other item types
 
-All item types use the same batch, the same key and the same answers. A server that does not know a type answers `unsupported_item_type` for the item and adds a `Rustybar-Rate-Limits` entry with the reason `unsupported`.
+All item types use the same batch, the same key and the same answers. A server that does not know a type answers `unsupported_item_type` for the item and adds a `Mothtrap-Rate-Limits` entry with the reason `unsupported`.
 
-| Type | Protocol | rustybar | Keys | Purpose |
+| Type | Protocol | Mothtrap | Keys | Purpose |
 |---|---|---|---|---|
 | `event` | 1.0 | v0.4.0 | server, browser | Errors and log messages. |
-| `deploy` | 1.1 | v0.5 | server | A release went to an environment. |
-| `check_in` | 1.2 | v0.6 | server | A cron or a scheduled task started, passed or failed. |
-| `feedback` | 1.3 | v0.6 or later | server, browser | A user wrote what happened. |
+| `deploy` | 1.2 | v0.6 | server | A release went to an environment. |
+| `check_in` | 1.3 | v0.6 or later | server | A cron or a scheduled task started, passed or failed. |
+| `feedback` | 1.4 | v0.6 or later | server, browser | A user wrote what happened. |
 | `log` | later | not planned | server | Log lines as a product, in the OTel log data model. |
 | `session` | later | not planned | server, browser | Release health (crash-free sessions). |
 | `attachment` | later | not planned | server | A file with an event. |
 
 Source maps are not an item type. A CI job uploads them with an API token to the REST API (`/api/v1`), not with an ingest key. PLAN.md gives the order.
 
-### `deploy` (protocol 1.1)
+### `deploy` (protocol 1.2)
 
 ```json
 {
@@ -989,9 +1028,9 @@ Source maps are not an item type. A CI job uploads them with an API token to the
 }
 ```
 
-The server makes the `releases` row when it does not exist and sets `released_at`. A new `deploys` table keeps each deploy. The release resolve rule ("resolve in next release") then knows a release before its first event. `php artisan rustybar:deploy` sends this item from a deploy script.
+The server makes the `releases` row when it does not exist and sets `released_at`. A new `deploys` table keeps each deploy. The release resolve rule ("resolve in next release") then knows a release before its first event. `php artisan mothtrap:deploy` sends this item from a deploy script.
 
-### `check_in` (protocol 1.2)
+### `check_in` (protocol 1.3)
 
 ```json
 {
@@ -1013,9 +1052,9 @@ The server makes the `releases` row when it does not exist and sets `released_at
 - `status` is `in_progress`, `ok` or `error`. A start and its end share one `run_id`.
 - The first check-in of an unknown `monitor` makes the monitor, with its `schedule`.
 - A scheduler task finds a missed run and a run over `max_runtime_minutes`. It writes an `issue_signals` row, so the alerts of today send it.
-- The Laravel SDK adds a schedule macro: `$schedule->command('comics:import')->daily()->rustybarMonitor()`.
+- The Laravel SDK adds a schedule macro: `$schedule->command('comics:import')->daily()->mothtrapMonitor()`.
 
-### `feedback` (protocol 1.3)
+### `feedback` (protocol 1.4)
 
 ```json
 {
@@ -1044,14 +1083,14 @@ A later version can accept OTLP/HTTP JSON logs at `/api/ingest/v1/otlp/logs`. A 
 
 ## 13. The map to the internal event model
 
-A new normalizer, `crates/ingest-core/src/normalize/rustybar.rs`, turns a v1 event into the model of `crates/ingest-core/src/model.rs`. The scrubber, the grouping, the trim and the store run after it with no change.
+A new normalizer in `crates/ingest-core/src/normalize/` turns a v1 event into the model of `crates/ingest-core/src/model.rs`. The scrubber, the grouping, the trim and the store run after it with no change.
 
 The model gets one new value in two enums. `docs/event-model.md` and `docs/event-model.schema.json` change in the same PR:
 
 - `Protocol::Rustybar` (`"rustybar"`).
 - `Endpoint::Batch` (`"batch"`).
 
-Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The events of the Sentry and Rollbar routes keep their `source`. The dashboard reads both.
+Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The value `rustybar` keeps the name of protocol 1.0, because the stored events have it. The events of the Sentry and Rollbar routes keep their `source`. The dashboard reads both.
 
 | v1 field | Model field | Rule |
 |---|---|---|
@@ -1092,7 +1131,7 @@ Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The events of 
 | `request.query` (string) | `request.query_string` | A leading `?` is removed. |
 | `request.headers`, `request.cookies`, `request.env` | same names | |
 | `request.body` | `request.data` | |
-| `request.body_omitted` | `contexts.rustybar.request_body_omitted` | |
+| `request.body_omitted` | `contexts.mothtrap.request_body_omitted` | |
 | `contexts.os`, `.runtime`, `.browser`, `.device` | same contexts | Typed fields as today. |
 | `contexts.*` (other) | `contexts.*` | Free contexts, for example `framework`, `job`, `command`, `app`. |
 | `trace.*` | `contexts.trace.*` | Lowercase hex. A wrong length is dropped, as today. |
@@ -1124,12 +1163,12 @@ One case differs, and it is the case of the owner apps: rollbar-php, and rollbar
 
 ### The rollbar-php names
 
-rollbar-php names each frame with the function that its line calls. The worker hashes these names first, and only then moves them to the frame that holds the line (`docs/event-model.md`, "Rollbar traces"). So each issue of a rollbar-laravel app has a fingerprint of the "called" names. rustybar-php sends the "holding" names (section 10). For the example of section 10, the in-app parts of the hash are:
+rollbar-php names each frame with the function that its line calls. The worker hashes these names first, and only then moves them to the frame that holds the line (`docs/event-model.md`, "Rollbar traces"). So each issue of a rollbar-laravel app has a fingerprint of the "called" names. mothtrap-php sends the "holding" names (section 10). For the example of section 10, the in-app parts of the hash are:
 
 | SDK | In-app parts |
 |---|---|
 | rollbar-laravel | `CheckoutController.php:App\Services\Payments::charge`, `Payments.php:?` |
-| rustybar-laravel | `CheckoutController.php:App\Http\Controllers\CheckoutController::store`, `Payments.php:App\Services\Payments::charge` |
+| mothtrap-laravel | `CheckoutController.php:App\Http\Controllers\CheckoutController::store`, `Payments.php:App\Services\Payments::charge` |
 
 The fingerprints differ. Without a bridge, each open issue of legendsverse, comicade, snapsbrew and byomailer splits into two issues on the day of the switch.
 
@@ -1149,10 +1188,10 @@ The worker already has one fallback of this type: the PHP 8.4 closure names (`Gr
 
 Effects:
 
-- The first rustybar-laravel event of an error joins the old rollbar-laravel issue. The issue gets the v1 fingerprint.
+- The first mothtrap-laravel event of an error joins the old rollbar-laravel issue. The issue gets the v1 fingerprint.
 - A rollbar-laravel event of the same error after that point (an old server in a rolling deploy, a queue worker that did not restart) finds the issue by the bridge in the other direction.
 - An issue with a custom `fingerprint` needs no bridge. The SDK sends the same strings, and the hash is the same.
-- A message event (no exception) needs no bridge for the frames. rollbar-laravel hashes `message.formatted`. rustybar-laravel sends `message.template`, and the hash prefers the template. So the bridge also computes the hash of `formatted` for a v1 message event that has a template. Step 3 uses it.
+- A message event (no exception) needs no bridge for the frames. rollbar-laravel hashes `message.formatted`. mothtrap-laravel sends `message.template`, and the hash prefers the template. So the bridge also computes the hash of `formatted` for a v1 message event that has a template. Step 3 uses it.
 - `issues.fingerprint` changes only on an issue that a v1 event joined. This is the rule of the closure fallback of v0.3.4. No data migration runs.
 
 The bridge applies only to `platform = php`. rollbar.js and the browser SDK both name a frame with the function that holds the line, so they need no bridge. The owner apps do not use rollbar.js today, so no browser issue exists to keep.
@@ -1163,7 +1202,7 @@ v1.0.0 removes the Rollbar route. Then no new rollbar-php event can arrive. v1.0
 
 ### The proof
 
-A contract test sends the same exception from a Laravel test app two times: one time with rollbar-laravel to the Rollbar route, and one time with rustybar-laravel to the v1 route. The test passes when rustybar has one issue with two events. The same test runs for a chained exception, a queue job, a closure route and a log message.
+A contract test sends the same exception from a Laravel test app two times: one time with rollbar-laravel to the Rollbar route, and one time with mothtrap-laravel to the v1 route. The test passes when Mothtrap has one issue with two events. The same test runs for a chained exception, a queue job, a closure route and a log message.
 
 ---
 
@@ -1174,9 +1213,9 @@ A contract test sends the same exception from a Laravel test app two times: one 
 | Number | Where | Example |
 |---|---|---|
 | The major version of the protocol | The path | `/api/ingest/v1/` |
-| The minor version of the protocol | The header `Rustybar-Protocol`, both ways | `1.0`, `1.1` |
+| The minor version of the protocol | The header `Mothtrap-Protocol`, both ways | `1.0`, `1.1` |
 
-The rustybar version (v0.4.0) and the SDK versions (1.2.3) are separate numbers. Each SDK README gives the oldest protocol minor that it needs and the oldest rustybar version that has it.
+The Mothtrap version (v0.5.0) and the SDK versions (1.2.3) are separate numbers. Each SDK README gives the oldest protocol minor that it needs and the oldest Mothtrap version that has it.
 
 ### Rules for a minor version (1.x)
 
@@ -1202,7 +1241,7 @@ These changes need a new major version:
 
 - The server drops an unknown field. It does not refuse the event. Thus an SDK of protocol 1.3 works with a server of protocol 1.0, and the new fields have no effect. The server counts the dropped fields in a metric.
 - The server refuses an unknown item type for each item, with `unsupported_item_type`. It does not refuse the batch.
-- An SDK reads `Rustybar-Protocol` from the answer. It does not send an item type that the server minor version does not have.
+- An SDK reads `Mothtrap-Protocol` from the answer, or `Rustybar-Protocol` when the answer has no `Mothtrap-Protocol`. It does not send an item type that the server minor version does not have.
 
 ### Rules for a new major version
 
@@ -1212,8 +1251,8 @@ These changes need a new major version:
 
 ### Rules for the server
 
-- A rustybar release that changes the protocol changes this file, the schema and the fixtures in the same PR.
-- The golden pairs (`tests/fixtures/raw/` with a `rustybar-` prefix) show the raw batch and the normalized event for each case.
+- A Mothtrap release that changes the protocol changes this file, the schema and the fixtures in the same PR.
+- The golden pairs (`tests/fixtures/raw/` with a `rustybar-` or `mothtrap-` prefix) show the raw batch and the normalized event for each case.
 - The SDK contract suite runs against each server release candidate (PLAN.md).
 
 ---

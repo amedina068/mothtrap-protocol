@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { assertRateLimitHeaders, header, probe } from "../runner/probes.mjs";
+import { assertProtocolHeader, assertRateLimitHeaders, probe, rateLimits } from "../runner/probes.mjs";
 
 export default {
   name: "server_item_results",
   description:
-    "A batch with one valid event, an item with an id that is not a UUID, an item of an unknown type and an item with data that is not an object gets 202 with one result for each item, in order (PROTOCOL.md, section 6). The unknown type adds a Rustybar-Rate-Limits entry with the reason unsupported. A batch with no valid item gets 422 no_item_accepted. Both answers have the rate-limit headers.",
+    "A batch with one valid event, an item with an id that is not a UUID, an item of an unknown type and an item with data that is not an object gets 202 with one result for each item, in order (PROTOCOL.md, section 6). The unknown type adds a Mothtrap-Rate-Limits entry with the reason unsupported, and the same Rustybar-Rate-Limits entry. A batch with no valid item gets 422 no_item_accepted. Both answers have the rate-limit headers.",
   check(ctx) {
     const mixed = probe(ctx, "mixed");
     assert.equal(mixed.status, 202, `the status is ${mixed.status}: ${JSON.stringify(mixed.response)?.slice(0, 300)}`);
     const body = mixed.response;
-    assert.equal(body.protocol, "1.0");
+    assert.equal(body.protocol, assertProtocolHeader(mixed), "the body protocol is the header value");
     assert.ok(Number.isInteger(body.project_id), "project_id is a number");
     assert.equal(body.accepted, 1);
     assert.equal(body.rejected, 3);
@@ -26,7 +26,8 @@ export default {
     }
     assert.equal(body.items[2].id, mixed.batch.items[2].id, "a rejected item keeps its id");
     assertRateLimitHeaders(mixed);
-    const limits = String(header(mixed, "rustybar-rate-limits") ?? "")
+    const limitsHeader = rateLimits(mixed);
+    const limits = String(limitsHeader ?? "")
       .split(",")
       .map((entry) => entry.trim().split(":"));
     assert.ok(
@@ -37,7 +38,7 @@ export default {
           scope === "server" &&
           reason === "unsupported",
       ),
-      `Rustybar-Rate-Limits has no unsupported entry for the type: ${header(mixed, "rustybar-rate-limits")}`,
+      `Mothtrap-Rate-Limits has no unsupported entry for the type: ${limitsHeader}`,
     );
 
     const none = probe(ctx, "none_accepted");

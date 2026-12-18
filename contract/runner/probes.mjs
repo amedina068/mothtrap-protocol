@@ -44,5 +44,30 @@ export function assertRateLimitHeaders(record) {
   for (const field of ["ratelimit-limit", "ratelimit-remaining", "ratelimit-reset"]) {
     assert.match(String(header(record, field)), /^\d+$/, `${name}: ${field} is a whole number`);
   }
-  assert.equal(header(record, "rustybar-protocol"), "1.0", `${name}: Rustybar-Protocol`);
+  assertProtocolHeader(record);
+}
+
+/**
+ * The answer has Mothtrap-Protocol with a version of 1.1 or later, and the
+ * old name Rustybar-Protocol with the same value (PROTOCOL.md, "Changes in
+ * 1.1"). Resolves the version.
+ */
+export function assertProtocolHeader(record) {
+  const name = record.headers["x-contract-probe"];
+  const version = header(record, "mothtrap-protocol");
+  const match = /^1\.(\d+)$/.exec(version ?? "");
+  assert.ok(match && Number(match[1]) >= 1, `${name}: Mothtrap-Protocol is ${version}, expected 1.1 or later`);
+  assert.equal(header(record, "rustybar-protocol"), version, `${name}: Rustybar-Protocol has the value of Mothtrap-Protocol`);
+  return version;
+}
+
+/**
+ * The value of Mothtrap-Rate-Limits. The answer must also have the old name
+ * Rustybar-Rate-Limits with the same value.
+ */
+export function rateLimits(record) {
+  const name = record.headers["x-contract-probe"];
+  const value = header(record, "mothtrap-rate-limits");
+  assert.equal(header(record, "rustybar-rate-limits"), value, `${name}: Rustybar-Rate-Limits has the value of Mothtrap-Rate-Limits`);
+  return value;
 }

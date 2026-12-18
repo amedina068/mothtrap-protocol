@@ -1,4 +1,4 @@
-// A small model of the rustybar grouping, for the contract suite only.
+// A small model of the Mothtrap grouping, for the contract suite only.
 //
 // The real grouping is in crates/ingest-core/src/grouping.rs of the server.
 // This model reads the same inputs: the custom fingerprint, else the exception

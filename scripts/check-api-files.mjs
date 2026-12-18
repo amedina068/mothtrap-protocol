@@ -14,9 +14,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(join(root, file), "utf8");
 
 const OPENAPI = "protocol/ingest-v1.openapi.yaml";
-const COLLECTION = "protocol/rustybar-ingest.postman_collection.json";
+const COLLECTION = "protocol/mothtrap-ingest.postman_collection.json";
 const POSTMAN_SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
-const KEY = /rb[sp]_[0-9a-f]{32}/;
+const KEY = /(mt|rb)[sp]_[0-9a-f]{32}/;
 
 const problems = [];
 

@@ -14,9 +14,10 @@
 // its own folder, so the runner uses the drivers of the SDK repo.
 //
 // With no --server-url, the runner starts the reference server. With
-// --server-url, it sends to a running rustybar server. Then it reads the keys
+// --server-url, it sends to a running Mothtrap server. Then it reads the keys
 // and the API token from environment variables, never from arguments, so that
-// they do not show in a process list or a CI log.
+// they do not show in a process list or a CI log. It reads MOTHTRAP_CONTRACT_*
+// first, and the old names RUSTYBAR_CONTRACT_* as a fallback.
 //
 // contract/README.md describes the drivers, the scenarios and the output.
 import { spawn } from "node:child_process";
@@ -136,30 +137,68 @@ async function waitForQuiet(backend, quietMs, maxMs) {
   }
 }
 
+/**
+ * The value of MOTHTRAP_CONTRACT_<name>, or of the old name
+ * RUSTYBAR_CONTRACT_<name>. The old name works until server v1.0.0. The
+ * runner prints a warning with the names only, never the value.
+ */
+function contractEnv(name, env = process.env) {
+  const value = env[`MOTHTRAP_CONTRACT_${name}`];
+  if (value) return value;
+  const old = env[`RUSTYBAR_CONTRACT_${name}`];
+  if (old) {
+    console.error(`RUSTYBAR_CONTRACT_${name} is an old name. Use MOTHTRAP_CONTRACT_${name}.`);
+  }
+  return old || undefined;
+}
+
 /** The backend of --server-url, or the reference server. */
 function chooseBackend() {
   const url = values["server-url"];
   if (!url) return new ReferenceBackend();
-  const env = process.env;
   const perScenario = values["project-per-scenario"];
-  const required = perScenario
-    ? ["RUSTYBAR_CONTRACT_API_TOKEN"]
-    : ["RUSTYBAR_CONTRACT_SERVER_KEY", "RUSTYBAR_CONTRACT_BROWSER_KEY", "RUSTYBAR_CONTRACT_API_TOKEN"];
-  const missing = required.filter((name) => !env[name]);
+  const required = perScenario ? ["API_TOKEN"] : ["SERVER_KEY", "BROWSER_KEY", "API_TOKEN"];
+  const names = [
+    "SERVER_KEY",
+    "BROWSER_KEY",
+    "API_TOKEN",
+    "DISABLED_SERVER_KEY",
+    "DISABLED_BROWSER_KEY",
+    "LEGACY_SERVER_KEY",
+    "LEGACY_BROWSER_KEY",
+  ];
+  const found = Object.fromEntries(names.map((name) => [name, contractEnv(name)]));
+  const missing = required.filter((name) => !found[name]).map((name) => `MOTHTRAP_CONTRACT_${name}`);
   if (missing.length > 0) {
     console.error(`--server-url needs the environment variables ${missing.join(", ")}.`);
     process.exit(2);
   }
   return new RealServerBackend({
     url,
-    serverKey: env.RUSTYBAR_CONTRACT_SERVER_KEY,
-    browserKey: env.RUSTYBAR_CONTRACT_BROWSER_KEY,
-    apiToken: env.RUSTYBAR_CONTRACT_API_TOKEN,
-    disabledServerKey: env.RUSTYBAR_CONTRACT_DISABLED_SERVER_KEY,
-    disabledBrowserKey: env.RUSTYBAR_CONTRACT_DISABLED_BROWSER_KEY,
+    serverKey: found.SERVER_KEY,
+    browserKey: found.BROWSER_KEY,
+    apiToken: found.API_TOKEN,
+    disabledServerKey: found.DISABLED_SERVER_KEY,
+    disabledBrowserKey: found.DISABLED_BROWSER_KEY,
+    legacyServerKey: found.LEGACY_SERVER_KEY,
+    legacyBrowserKey: found.LEGACY_BROWSER_KEY,
     storeTimeoutMs: Number(values["store-timeout"]) * 1000,
     projectPerScenario: perScenario,
   });
+}
+
+/**
+ * The environment of a driver run. Each value goes under MOTHTRAP_<name>, and
+ * also under the old name RUSTYBAR_<name>, so that the drivers of protocol 1.0
+ * still work. The old names go away with server v1.0.0.
+ */
+function driverEnv(values) {
+  const env = {};
+  for (const [name, value] of Object.entries(values)) {
+    env[`MOTHTRAP_${name}`] = value ?? "";
+    env[`RUSTYBAR_${name}`] = value ?? "";
+  }
+  return env;
 }
 
 /**
@@ -205,7 +244,7 @@ async function main() {
       .map((scenario) => ({ driver: driver.name, scenario: scenario.name })),
   );
   await backend.plan?.(runs);
-  console.log(`Backend: ${backend.name === "real" ? `the rustybar server at ${values["server-url"]}` : "the reference server"}.`);
+  console.log(`Backend: ${backend.name === "real" ? `the Mothtrap server at ${values["server-url"]}` : "the reference server"}.`);
 
   for (const driver of drivers) {
     if (!values["skip-setup"]) {
@@ -244,18 +283,20 @@ async function main() {
       const started = Date.now();
       const result = await run([...driver.command, scenario.name], {
         timeoutMs: scenario.timeoutMs ?? 90_000,
-        env: {
-          RUSTYBAR_URL: server.url,
-          RUSTYBAR_CONTROL_URL: server.controlUrl,
-          RUSTYBAR_DOWN_URL: downUrl,
-          RUSTYBAR_SERVER_KEY: keys.server,
-          RUSTYBAR_BROWSER_KEY: keys.browser,
-          RUSTYBAR_DISABLED_SERVER_KEY: keys.disabledServer,
-          RUSTYBAR_DISABLED_BROWSER_KEY: keys.disabledBrowser,
-          RUSTYBAR_RELEASE: RELEASE,
-          RUSTYBAR_ENVIRONMENT: ENVIRONMENT,
-          RUSTYBAR_SCENARIO: scenario.name,
-        },
+        env: driverEnv({
+          URL: server.url,
+          CONTROL_URL: server.controlUrl,
+          DOWN_URL: downUrl,
+          SERVER_KEY: keys.server,
+          BROWSER_KEY: keys.browser,
+          DISABLED_SERVER_KEY: keys.disabledServer,
+          DISABLED_BROWSER_KEY: keys.disabledBrowser,
+          LEGACY_SERVER_KEY: keys.legacyServer,
+          LEGACY_BROWSER_KEY: keys.legacyBrowser,
+          RELEASE,
+          ENVIRONMENT,
+          SCENARIO: scenario.name,
+        }),
       });
       await waitForQuiet(backend, scenario.settleMs ?? 300, 15_000);
 

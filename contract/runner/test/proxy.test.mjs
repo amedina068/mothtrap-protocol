@@ -27,7 +27,7 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 function batch(ids) {
   return JSON.stringify({
     sent_at: new Date().toISOString(),
-    sdk: { name: "rustybar.test", version: "0.1.0" },
+    sdk: { name: "mothtrap.test", version: "0.1.0" },
     items: ids.map((value) => ({
       type: "event",
       id: value,
@@ -53,7 +53,8 @@ test("forwards a batch and records the request and the answer", async () => {
   assert.equal(record.batch.items[0].id, id(1));
   assert.ok(record.decoded_bytes > record.raw_bytes);
   assert.equal(record.response.items[0].status, "accepted");
-  assert.equal(record.response_headers["rustybar-protocol"], "1.0");
+  assert.equal(record.response_headers["mothtrap-protocol"], "1.1");
+  assert.equal(record.response_headers["rustybar-protocol"], "1.1");
   assert.equal(record.key_source, "header");
 });
 
@@ -67,9 +68,11 @@ test("the records hold no key", async () => {
   const text = JSON.stringify(proxy.requests);
   assert.ok(!text.includes(TEST_KEYS.server));
   assert.ok(!text.includes(TEST_KEYS.browser));
-  assert.equal(proxy.requests[0].headers.authorization, "Bearer rbs_[redacted]");
-  assert.equal(proxy.requests[1].query.key, "rbp_[redacted]");
+  assert.equal(proxy.requests[0].headers.authorization, "Bearer mts_[redacted]");
+  assert.equal(proxy.requests[1].query.key, "mtp_[redacted]");
   assert.equal(proxy.requests[1].key_source, "query");
+  assert.equal(redactKey(TEST_KEYS.legacyServer), "rbs_[redacted]");
+  assert.equal(redactKey(TEST_KEYS.legacyBrowser), "rbp_[redacted]");
   assert.equal(redactKey("not-a-key"), "[redacted]");
 });
 
