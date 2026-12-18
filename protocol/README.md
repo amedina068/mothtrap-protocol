@@ -32,7 +32,7 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 2. If `server_tag` is `null`, it only makes sure that the schema is valid JSON with the expected `$id`.
 3. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-`server_tag` is `null` because no released server has the schema of protocol 1.1 yet. Server v0.5.0 is the first one. After its release, set `server_tag` to `v0.5.0` and `image_digest` to the digest of its image. The last lock of protocol 1.0 was `v0.4.0`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
+`server_tag` is `v0.5.0`, the first released server with the schema of protocol 1.1. `image_digest` is the digest of its image. The last lock of protocol 1.0 was `v0.4.0`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 
 ## The OpenAPI document and the Postman collection
 

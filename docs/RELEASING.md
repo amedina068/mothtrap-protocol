@@ -35,12 +35,12 @@ Do not move or delete a tag after an SDK repo pins it.
 
 `protocol/ingest-v1.schema.json` is a copy of `docs/ingest-v1.schema.json` of the server. When a server release ships the schema of the protocol version, set `server_tag` in `protocol/server.lock`. Then `scripts/check-schema.mjs` compares the two copies on each pull request. If `server_tag` is `null`, the script only checks the `$id`.
 
-Protocol 1.1 changes the schema. No released server has the schema of 1.1 yet, so `server_tag` is `null`. After the release of server v0.5.0, set `server_tag` to `v0.5.0`.
+Protocol 1.1 changed the schema. Server v0.5.0 is the first release with the schema of 1.1, so `server_tag` is `v0.5.0`.
 
 ## Before SDK 1.0.0
 
 `PLAN.md` gives the gates:
 
-- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The last lock was the release `v0.4.0` (protocol 1.0). The next lock is `v0.5.0` (protocol 1.1).
+- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The lock is the release `v0.5.0` (protocol 1.1). The last lock of protocol 1.0 was `v0.4.0`.
 - Two owner apps ran the SDKs in production for two weeks.
 - The README of each package has the support table.
