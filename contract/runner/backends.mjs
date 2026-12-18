@@ -3,7 +3,7 @@
 // - The reference backend starts the reference server of server/ in this
 //   process. A scenario can change its config and read its state through the
 //   control API.
-// - The real-server backend sends to a running rustybar server. A recording
+// - The real-server backend sends to a running Mothtrap server. A recording
 //   proxy in this process stands in front of the server, keeps a record of
 //   each request and applies the faults. The runner reads what the server
 //   stored through the REST API (/api/v1) with an API token. A real server
@@ -43,6 +43,8 @@ export class ReferenceBackend {
       browser: TEST_KEYS.browser,
       disabledServer: TEST_KEYS.disabledServer,
       disabledBrowser: TEST_KEYS.disabledBrowser,
+      legacyServer: TEST_KEYS.legacyServer,
+      legacyBrowser: TEST_KEYS.legacyBrowser,
     };
   }
 
@@ -78,12 +80,14 @@ export class RealServerBackend {
 
   /**
    * @param {object} options
-   * @param {string} options.url The base URL of the rustybar server.
-   * @param {string} options.serverKey An active server key (rbs_).
-   * @param {string} options.browserKey An active browser key (rbp_) of the same project.
+   * @param {string} options.url The base URL of the Mothtrap server.
+   * @param {string} options.serverKey An active server key (mts_).
+   * @param {string} options.browserKey An active browser key (mtp_) of the same project.
    * @param {string} options.apiToken An API token with the ability issues:read.
    * @param {string} [options.disabledServerKey] A disabled server key.
    * @param {string} [options.disabledBrowserKey] A disabled browser key.
+   * @param {string} [options.legacyServerKey] An active server key with the old prefix rbs_.
+   * @param {string} [options.legacyBrowserKey] An active browser key with the old prefix rbp_.
    * @param {number} [options.storeTimeoutMs] How long to wait for the worker to store the events.
    * @param {boolean} [options.projectPerScenario] Create a new project for each scenario run
    *   through POST /api/v1/projects, and use its keys. The token then needs projects:write.
@@ -98,6 +102,8 @@ export class RealServerBackend {
       options.apiToken,
       options.disabledServerKey,
       options.disabledBrowserKey,
+      options.legacyServerKey,
+      options.legacyBrowserKey,
     ].filter((value) => typeof value === "string" && value.length > 0);
   }
 
@@ -118,7 +124,13 @@ export class RealServerBackend {
       scenario.needs?.includes("disabled_keys") &&
       !(this.options.disabledServerKey && this.options.disabledBrowserKey)
     ) {
-      return "The scenario needs disabled keys. Set RUSTYBAR_CONTRACT_DISABLED_SERVER_KEY and RUSTYBAR_CONTRACT_DISABLED_BROWSER_KEY.";
+      return "The scenario needs disabled keys. Set MOTHTRAP_CONTRACT_DISABLED_SERVER_KEY and MOTHTRAP_CONTRACT_DISABLED_BROWSER_KEY.";
+    }
+    if (
+      scenario.needs?.includes("legacy_keys") &&
+      !(this.options.legacyServerKey && this.options.legacyBrowserKey)
+    ) {
+      return "The scenario needs active keys with the old prefixes rbs_ and rbp_. Set MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY and MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY.";
     }
     return null;
   }
@@ -131,6 +143,8 @@ export class RealServerBackend {
       browser: this.options.browserKey,
       disabledServer: this.options.disabledServerKey ?? "",
       disabledBrowser: this.options.disabledBrowserKey ?? "",
+      legacyServer: this.options.legacyServerKey ?? "",
+      legacyBrowser: this.options.legacyBrowserKey ?? "",
     };
     if (this.options.projectPerScenario) {
       const project = this.projects?.get(`${driver.name}/${scenario.name}`);
@@ -182,7 +196,11 @@ export class RealServerBackend {
     }
   }
 
-  /** A new project through the REST API. Resolves its rustybar keys. */
+  /**
+   * A new project through the REST API. Resolves its keys from
+   * connection.mothtrap, or from connection.rustybar of a server older than
+   * v0.5.0.
+   */
   async #createProject(name) {
     const response = await fetch(`${this.url}/api/v1/projects`, {
       method: "POST",
@@ -196,11 +214,12 @@ export class RealServerBackend {
     if (response.status !== 201) {
       throw new Error(`POST /api/v1/projects answered ${response.status}. The token needs projects:write.`);
     }
-    const rustybar = (await response.json()).data?.connection?.rustybar;
-    if (!rustybar?.server_key || !rustybar?.browser_key) {
-      throw new Error("POST /api/v1/projects gave no rustybar keys.");
+    const connection = (await response.json()).data?.connection;
+    const keys = connection?.mothtrap ?? connection?.rustybar;
+    if (!keys?.server_key || !keys?.browser_key) {
+      throw new Error("POST /api/v1/projects gave no Mothtrap keys.");
     }
-    return rustybar;
+    return keys;
   }
 
   async requestCount() {

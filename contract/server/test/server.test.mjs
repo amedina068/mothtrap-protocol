@@ -31,7 +31,7 @@ function event(overrides = {}) {
 function batch(items, overrides = {}) {
   return {
     sent_at: "2026-12-16T10:00:00.250Z",
-    sdk: { name: "rustybar.test", version: "0.1.0" },
+    sdk: { name: "mothtrap.test", version: "0.1.0" },
     items,
     ...overrides,
   };
@@ -68,7 +68,7 @@ describe("success", () => {
     );
     assert.equal(response.status, 202);
     const body = await response.json();
-    assert.equal(body.protocol, "1.0");
+    assert.equal(body.protocol, "1.1");
     assert.equal(body.project_id, 1);
     assert.equal(body.accepted, 2);
     assert.deepEqual(
@@ -78,7 +78,8 @@ describe("success", () => {
         [uuid(2), "accepted"],
       ],
     );
-    assert.equal(response.headers.get("rustybar-protocol"), "1.0");
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.1");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.1");
     assert.equal(response.headers.get("ratelimit-limit"), "1000");
     assert.equal(response.headers.get("ratelimit-remaining"), "998");
     assert.equal(response.headers.get("ratelimit-reset"), "0");
@@ -143,7 +144,7 @@ describe("the preflight", () => {
     assert.equal(response.headers.get("access-control-allow-methods"), "POST, OPTIONS");
     assert.equal(
       response.headers.get("access-control-allow-headers"),
-      "authorization, content-type, content-encoding, rustybar-protocol",
+      "authorization, content-type, content-encoding, mothtrap-protocol, rustybar-protocol",
     );
     assert.equal(response.headers.get("access-control-max-age"), "3600");
     assert.equal(response.headers.get("access-control-allow-credentials"), null);
@@ -155,8 +156,10 @@ describe("errors", () => {
     ["unknown version", { path: "/api/ingest/v2/batch" }, 404, "unknown_version"],
     ["wrong method", { method: "PUT" }, 405, "method_not_allowed"],
     ["missing key", { key: null }, 401, "missing_key"],
-    ["malformed key", { key: "rbs_nothex" }, 401, "malformed_key"],
-    ["unknown key", { key: "rbs_ffffffffffffffffffffffffffffffff" }, 403, "invalid_key"],
+    ["malformed key", { key: "mts_nothex" }, 401, "malformed_key"],
+    ["a key with an unknown prefix", { key: "xxs_ffffffffffffffffffffffffffffffff" }, 401, "malformed_key"],
+    ["unknown key", { key: "mts_ffffffffffffffffffffffffffffffff" }, 403, "invalid_key"],
+    ["unknown key with the old prefix", { key: "rbs_ffffffffffffffffffffffffffffffff" }, 403, "invalid_key"],
     ["disabled key", { key: TEST_KEYS.disabledServer }, 403, "key_disabled"],
     ["server key in the query", { key: null, query: `?key=${TEST_KEYS.server}` }, 403, "key_in_query"],
     ["server key from a browser", { headers: { origin: "https://shop.example" } }, 403, "server_key_in_browser"],
@@ -164,7 +167,7 @@ describe("errors", () => {
     ["unknown encoding", { headers: { "content-encoding": "compress" } }, 415, "unsupported_encoding"],
     ["a gzip header on a plain body", { headers: { "content-encoding": "gzip" } }, 415, "unsupported_encoding"],
     ["not JSON", { raw: "{nope" }, 400, "invalid_json"],
-    ["no items", { body: { sdk: { name: "rustybar.x", version: "1" }, sent_at: "2026-12-16T10:00:00Z" } }, 400, "invalid_batch"],
+    ["no items", { body: { sdk: { name: "mothtrap.x", version: "1" }, sent_at: "2026-12-16T10:00:00Z" } }, 400, "invalid_batch"],
     ["an item with no data", { body: batch([{ type: "event", id: uuid(1) }]) }, 400, "invalid_batch"],
     ["no sdk in strict mode", { body: { sent_at: "2026-12-16T10:00:00Z", items: [{ type: "event", id: uuid(1), data: event() }] } }, 400, "invalid_batch"],
   ];
@@ -215,8 +218,8 @@ describe("errors", () => {
 
   test("too many failures from one address gets 429", async () => {
     await control("config", { failureLimit: 2 });
-    await post(batch([]), { key: "rbs_ffffffffffffffffffffffffffffffff" });
-    await post(batch([]), { key: "rbs_ffffffffffffffffffffffffffffffff" });
+    await post(batch([]), { key: "mts_ffffffffffffffffffffffffffffffff" });
+    await post(batch([]), { key: "mts_ffffffffffffffffffffffffffffffff" });
     const response = await post(batch([{ type: "event", id: uuid(1), data: event() }]));
     assert.equal(response.status, 429);
     assert.equal((await response.json()).error.code, "too_many_failures");
@@ -228,6 +231,7 @@ describe("errors", () => {
     const response = await post(batch([{ type: "event", id: uuid(1), data: event() }]));
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("retry-after"), "30");
+    assert.equal(response.headers.get("mothtrap-rate-limits"), "30::project:spool_full");
     assert.equal(response.headers.get("rustybar-rate-limits"), "30::project:spool_full");
   });
 });
@@ -249,6 +253,7 @@ describe("item results", () => {
     assert.equal(body.items[1].error.path, "/items/1/type");
     assert.equal(body.items[2].error.code, "invalid_item");
     assert.match(body.items[2].error.message, /schema/);
+    assert.equal(response.headers.get("mothtrap-rate-limits"), "86400:check_in:server:unsupported");
     assert.equal(response.headers.get("rustybar-rate-limits"), "86400:check_in:server:unsupported");
   });
 
@@ -258,7 +263,8 @@ describe("item results", () => {
     const body = await response.json();
     assert.equal(body.error.code, "no_item_accepted");
     assert.equal(body.items[0].status, "rejected");
-    assert.equal(response.headers.get("rustybar-protocol"), "1.0");
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.1");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.1");
   });
 
   test("a browser key cannot send a deploy", async () => {
@@ -285,6 +291,58 @@ describe("item results", () => {
   });
 });
 
+describe("the names of protocol 1.0", () => {
+  test("a server key and a browser key with the old prefixes get 202", async () => {
+    const server = await post(batch([{ type: "event", id: uuid(1), data: event() }]), { key: TEST_KEYS.legacyServer });
+    assert.equal(server.status, 202);
+    const browser = await post(batch([{ type: "event", id: uuid(2), data: event() }]), {
+      key: null,
+      query: `?key=${TEST_KEYS.legacyBrowser}&protocol=1.0`,
+      headers: { "content-type": "text/plain;charset=UTF-8", origin: "https://shop.example" },
+    });
+    assert.equal(browser.status, 202);
+    assert.equal((await control("events")).length, 2);
+  });
+
+  test("a server key with the old prefix in the query gets key_in_query", async () => {
+    const response = await post(batch([{ type: "event", id: uuid(1), data: event() }]), {
+      key: null,
+      query: `?key=${TEST_KEYS.legacyServer}`,
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error.code, "key_in_query");
+  });
+
+  test("a request with Rustybar-Protocol and the old SDK name gets 202 with both header names", async () => {
+    const response = await post(batch([{ type: "event", id: uuid(1), data: event() }], { sdk: { name: "rustybar.php", version: "0.1.0" } }), {
+      headers: { "rustybar-protocol": "1.0" },
+    });
+    assert.equal(response.status, 202);
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.1");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.1");
+    assert.match(response.headers.get("access-control-expose-headers"), /mothtrap-protocol.*rustybar-protocol/);
+  });
+
+  test("headerNames rustybar and protocolVersion 1.0 act as a server older than v0.5.0", async () => {
+    await control("config", { headerNames: ["rustybar"], protocolVersion: "1.0", supportedTypes: [] });
+    const response = await post(batch([{ type: "event", id: uuid(1), data: event() }]));
+    assert.equal(response.status, 422);
+    assert.equal((await response.json()).protocol, "1.0");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.0");
+    assert.equal(response.headers.get("rustybar-rate-limits"), "86400:event:server:unsupported");
+    assert.equal(response.headers.get("mothtrap-protocol"), null);
+    assert.equal(response.headers.get("mothtrap-rate-limits"), null);
+    assert.doesNotMatch(response.headers.get("access-control-expose-headers"), /mothtrap/);
+    const preflight = await fetch(`${base}/api/ingest/v1/batch`, { method: "OPTIONS" });
+    assert.equal(preflight.headers.get("access-control-allow-headers"), "authorization, content-type, content-encoding, rustybar-protocol");
+  });
+
+  test("the control API accepts the old header rustybar-control", async () => {
+    const response = await fetch(`${base}/__control/requests`, { headers: { "rustybar-control": "1" } });
+    assert.equal(response.status, 200);
+  });
+});
+
 describe("rate limits", () => {
   test("a batch larger than the bucket gets a partial take", async () => {
     await control("config", { rateLimitPerMinute: 2 });
@@ -308,6 +366,7 @@ describe("rate limits", () => {
     assert.equal((await response.json()).error.code, "rate_limited");
     const wait = Number(response.headers.get("retry-after"));
     assert.ok(Number.isInteger(wait) && wait >= 1 && wait <= 30);
+    assert.equal(response.headers.get("mothtrap-rate-limits"), `${wait}::key:rate_limited`);
     assert.equal(response.headers.get("rustybar-rate-limits"), `${wait}::key:rate_limited`);
     assert.equal(response.headers.get("ratelimit-limit"), "2");
   });
@@ -393,7 +452,7 @@ describe("the control API is for local test tools only (J11)", () => {
       headers: {
         origin: "https://evil.example",
         "access-control-request-method": "POST",
-        "access-control-request-headers": "rustybar-control",
+        "access-control-request-headers": "mothtrap-control",
       },
     });
     assert.notEqual(response.status, 204);
@@ -414,7 +473,7 @@ describe("the control API is for local test tools only (J11)", () => {
 
   test("a refused key does not make the server read the body", async () => {
     const response = await post(batch([{ type: "event", id: uuid(1), data: event() }]), {
-      key: "rbs_99999999999999999999999999999999",
+      key: "mts_99999999999999999999999999999999",
     });
     assert.equal(response.status, 403);
     const [record] = await control("requests");

@@ -4,18 +4,18 @@ This repo publishes no package. It makes git tags. Each SDK repo pins one tag in
 
 The SDK repos have their own release steps:
 
-- [`rustybar-php/docs/RELEASING.md`](https://github.com/amedina068/rustybar-php/blob/main/docs/RELEASING.md)
-- [`rustybar-laravel/docs/RELEASING.md`](https://github.com/amedina068/rustybar-laravel/blob/main/docs/RELEASING.md)
-- [`rustybar-js/docs/RELEASING.md`](https://github.com/amedina068/rustybar-js/blob/main/docs/RELEASING.md)
+- [`mothtrap-php/docs/RELEASING.md`](https://github.com/amedina068/mothtrap-php/blob/main/docs/RELEASING.md)
+- [`mothtrap-laravel/docs/RELEASING.md`](https://github.com/amedina068/mothtrap-laravel/blob/main/docs/RELEASING.md)
+- [`mothtrap-js/docs/RELEASING.md`](https://github.com/amedina068/mothtrap-js/blob/main/docs/RELEASING.md)
 
 ## The tags
 
 The tags are `protocol-vX.Y.Z`:
 
-- `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.0`.
+- `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.1`.
 - `Z` goes up for a change that does not change the protocol: a new scenario, a fix in the reference server, or a new runner option.
 
-The first tag is `protocol-v1.0.0`.
+The first tag is `protocol-v1.0.0`. The first tag of protocol 1.1 is `protocol-v1.1.0`. It changes the names from rustybar to Mothtrap.
 
 ## Make a tag
 
@@ -23,8 +23,8 @@ The first tag is `protocol-v1.0.0`.
 2. Tag the commit on `main` and push the tag:
 
    ```sh
-   git tag protocol-v1.0.1
-   git push origin protocol-v1.0.1
+   git tag protocol-v1.1.1
+   git push origin protocol-v1.1.1
    ```
 
 3. In each SDK repo, open a pull request that sets the new tag in `.protocol-ref`. CI of that pull request runs the drivers against the new tag.
@@ -33,12 +33,14 @@ Do not move or delete a tag after an SDK repo pins it.
 
 ## The schema copy
 
-`protocol/ingest-v1.schema.json` is a copy of `docs/ingest-v1.schema.json` of the server. When the server ships protocol v1, set `server_tag` in `protocol/server.lock`. Then `scripts/check-schema.mjs` compares the two copies on each pull request.
+`protocol/ingest-v1.schema.json` is a copy of `docs/ingest-v1.schema.json` of the server. When a server release ships the schema of the protocol version, set `server_tag` in `protocol/server.lock`. Then `scripts/check-schema.mjs` compares the two copies on each pull request. If `server_tag` is `null`, the script only checks the `$id`.
+
+Protocol 1.1 changes the schema. No released server has the schema of 1.1 yet, so `server_tag` is `null`. After the release of server v0.5.0, set `server_tag` to `v0.5.0`.
 
 ## Before SDK 1.0.0
 
 `PLAN.md` gives the gates:
 
-- The contract suite passes against the rustybar image of `protocol/server.lock`. Today the lock has the release `v0.4.0`.
+- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The last lock was the release `v0.4.0` (protocol 1.0). The next lock is `v0.5.0` (protocol 1.1).
 - Two owner apps ran the SDKs in production for two weeks.
 - The README of each package has the support table.

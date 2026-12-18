@@ -1,24 +1,26 @@
-# The rustybar ingest protocol
+# The Mothtrap ingest protocol
 
-This folder is the contract between the SDKs and the rustybar server.
+This folder is the contract between the SDKs and the Mothtrap server.
 
 | File | Content |
 |---|---|
-| `PROTOCOL.md` | The ingest protocol, version 1. The owner approved it on 2026-12-16. |
+| `PROTOCOL.md` | The ingest protocol, version 1.1. The owner approved version 1 on 2026-12-16. |
 | `ingest-v1.schema.json` | The JSON Schema (draft 2020-12) of a batch. Each SDK test validates the batches of the SDK against it. |
-| `server.lock` | The rustybar server tag that the schema copy comes from. |
+| `server.lock` | The Mothtrap server tag that the schema copy comes from. |
 | `ingest-v1.openapi.yaml` | The endpoint `POST /api/ingest/v1/batch` in OpenAPI 3.1 form: the keys, the answers, the headers and each error code. Its request body refers to `ingest-v1.schema.json`. |
-| `rustybar-ingest.postman_collection.json` | A Postman collection (v2.1.0) for the endpoint: a batch with the server key, a batch with the browser key in the query, the CORS preflight and a note about gzip. |
+| `mothtrap-ingest.postman_collection.json` | A Postman collection (v2.1.0) for the endpoint: a batch with the server key, a batch with the browser key in the query, the CORS preflight and a note about gzip. |
 
 ## The schema `$id`
 
 The `$id` of the schema is the GitHub URL of the file in this repo:
 
 ```text
-https://github.com/amedina068/rustybar-protocol/raw/main/protocol/ingest-v1.schema.json
+https://github.com/amedina068/mothtrap-protocol/raw/main/protocol/ingest-v1.schema.json
 ```
 
-The owner does not own the domain `rustybar.dev`. Thus the schema does not use it.
+The schema does not use a domain of its own, because the owner does not own one for this project.
+
+Protocol 1.0 used the `$id` of the old repo name, `amedina068/rustybar-protocol`. GitHub sends the old URL to the new repo.
 
 ## The check against the server
 
@@ -30,11 +32,11 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 2. If `server_tag` is `null`, it only makes sure that the schema is valid JSON with the expected `$id`.
 3. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-`server_tag` is `v0.4.0`, the first stable rustybar release with the v1 endpoint. `image_digest` is the digest of its image. The reference server in `contract/server` still runs the scenarios in the SDK repos.
+`server_tag` is `null` because no released server has the schema of protocol 1.1 yet. Server v0.5.0 is the first one. After its release, set `server_tag` to `v0.5.0` and `image_digest` to the digest of its image. The last lock of protocol 1.0 was `v0.4.0`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 
 ## The OpenAPI document and the Postman collection
 
-The server repo `amedina068/rustybar` makes these two files. Its copies are `docs/api/ingest-v1.openapi.yaml` and the folder "Ingest v1" of `docs/api/rustybar.postman_collection.json`. A rustybar instance serves them at `/docs/ingest-v1.json` and `/docs/postman.json`.
+The server repo `amedina068/mothtrap` makes these two files. Its copies are `docs/api/ingest-v1.openapi.yaml` and the folder "Ingest v1" of the Postman collection in `docs/api/`. A Mothtrap instance serves them at `/docs/ingest-v1.json` and `/docs/postman.json`.
 
 The copy in this folder differs in two places only: the text of `info.description`, and the `$ref` of the request body, which points to `ingest-v1.schema.json` in this folder. If `PROTOCOL.md` and the OpenAPI document do not agree, `PROTOCOL.md` is correct.
 

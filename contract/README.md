@@ -2,7 +2,7 @@
 
 The contract suite proves that each SDK sends what `protocol/PROTOCOL.md` describes. A real SDK in a small app sends to a server. Then a check reads what the server received.
 
-The runner has two backends. By default, it starts the reference server in `server/`. With `--server-url`, it sends to a running rustybar server (see "The real-server backend" below). The rustybar CI runs the suite against the image under test.
+The runner has two backends. By default, it starts the reference server in `server/`. With `--server-url`, it sends to a running Mothtrap server (see "The real-server backend" below). The CI of the server repo runs the suite against the image under test.
 
 ## Parts
 
@@ -17,9 +17,9 @@ Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small ap
 
 | SDK repo | Drivers |
 |---|---|
-| [`rustybar-php`](https://github.com/amedina068/rustybar-php) | `php-plain` |
-| [`rustybar-laravel`](https://github.com/amedina068/rustybar-laravel) | `laravel-11`, `laravel-12`, `laravel-13` |
-| [`rustybar-js`](https://github.com/amedina068/rustybar-js) | `browser`, `vue` |
+| [`mothtrap-php`](https://github.com/amedina068/mothtrap-php) | `php-plain` |
+| [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | `laravel-11`, `laravel-12`, `laravel-13` |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `browser`, `vue` |
 
 ## Run the suite
 
@@ -39,7 +39,7 @@ Options:
 | `--skip-setup` | Does not run the setup commands of the drivers. |
 | `--json <file>` | Writes the results as JSON. |
 | `--verbose` | Prints the batches and the driver output of each failed scenario. |
-| `--server-url <url>` | Uses the real-server backend with the rustybar server at `<url>`. |
+| `--server-url <url>` | Uses the real-server backend with the Mothtrap server at `<url>`. |
 | `--project-per-scenario` | Real server only. Makes a new project for each scenario through `POST /api/v1/projects`. |
 | `--store-timeout <seconds>` | Real server only. The time to wait for the worker to store the events. The default is 30. |
 | `--known-failures <file>` | A JSON map from `<scenario>` or `<driver>/<scenario>` to the URL of an issue. The file can also have the map in the field `known_failures`. |
@@ -60,7 +60,7 @@ The runner exits with code 1 when a scenario fails. A known failure does not cha
 node contract/server/cli.mjs --port 8787
 ```
 
-The first line on stdout is JSON with the URL and the test keys. Add `--lenient` to accept a batch that does not match the schema, as the rustybar server does.
+The first line on stdout is JSON with the URL and the test keys. Add `--lenient` to accept a batch that does not match the schema, as the Mothtrap server does.
 
 The server listens only on a loopback address, for example `127.0.0.1`, because the control API has no authentication. If `--host` is not a loopback address, the server stops with exit code 2. To listen on another address on a closed network, add `--allow-remote`.
 
@@ -68,10 +68,14 @@ The server knows these keys:
 
 | Key | Scope | Active |
 |---|---|---|
-| `rbs_0123456789abcdef0123456789abcdef` | server | yes |
-| `rbp_fedcba9876543210fedcba9876543210` | browser | yes |
-| `rbs_dddddddddddddddddddddddddddddddd` | server | no |
-| `rbp_dddddddddddddddddddddddddddddddd` | browser | no |
+| `mts_0123456789abcdef0123456789abcdef` | server | yes |
+| `mtp_fedcba9876543210fedcba9876543210` | browser | yes |
+| `mts_dddddddddddddddddddddddddddddddd` | server | no |
+| `mtp_dddddddddddddddddddddddddddddddd` | browser | no |
+| `rbs_0123456789abcdef0123456789abcdef` | server, old prefix | yes |
+| `rbp_fedcba9876543210fedcba9876543210` | browser, old prefix | yes |
+
+The last two keys have the prefixes of protocol 1.0. The server accepts them, as a server of protocol 1.1 does until v1.0.0.
 
 ## What the reference server does
 
@@ -81,10 +85,11 @@ It obeys `PROTOCOL.md`:
 - The CORS answers of section 4. The preflight gets `204`.
 - The body rules: `Content-Type`, `Content-Encoding` (`gzip`, `zstd`, `deflate`, `br`), the 20 MiB limit before and after the decode, `invalid_json`, `invalid_batch`, `too_many_items`. The server reads the body only after the key checks. Thus the record of a refused key has no `raw_bytes`.
 - The item results of section 6: `invalid_item`, `unsupported_item_type`, `item_type_not_allowed`, `item_too_large`, `rate_limited`. A batch with no accepted item gets `422 no_item_accepted`.
-- The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Rustybar-Rate-Limits`.
+- The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Mothtrap-Rate-Limits`.
+- The names of protocol 1.0 ("Changes in 1.1"): the key prefixes `rbs_` and `rbp_`, and the request header `Rustybar-Protocol`. Each answer has `Mothtrap-Protocol` and `Rustybar-Protocol`, and each rate-limit entry is in `Mothtrap-Rate-Limits` and in `Rustybar-Rate-Limits`.
 - Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event.
 
-It is stricter than the rustybar server in one way. In the strict mode (the default), it validates each batch against `protocol/ingest-v1.schema.json`:
+It is stricter than the Mothtrap server in one way. In the strict mode (the default), it validates each batch against `protocol/ingest-v1.schema.json`:
 
 - A batch that does not match at the top level gets `400 invalid_batch`.
 - An event that does not match gets the item result `invalid_item`, with the schema path.
@@ -92,13 +97,13 @@ It is stricter than the rustybar server in one way. In the strict mode (the defa
 
 Thus an SDK bug fails a test at once.
 
-It also has a small model of the grouping (`server/grouping.mjs`). The model reads the custom fingerprint, the exception types, the in-app frames and the message template. It removes the content hash from a JavaScript bundle name and reads a PHP 8.4 closure name as `{closure}`. The model proves that an SDK sends stable values. It does not prove the hash of the rustybar server.
+It also has a small model of the grouping (`server/grouping.mjs`). The model reads the custom fingerprint, the exception types, the in-app frames and the message template. It removes the content hash from a JavaScript bundle name and reads a PHP 8.4 closure name as `{closure}`. The model proves that an SDK sends stable values. It does not prove the hash of the Mothtrap server.
 
 ## The control API
 
 The control API is for test tools only. A web page cannot call it:
 
-- Each request must have the header `rustybar-control: 1`. Without it, the server answers `403 control_header_required`. `server.mjs` exports the header as `CONTROL_HEADERS`.
+- Each request must have the header `mothtrap-control: 1`. The server also accepts the old name `rustybar-control: 1`. Without one of them, the server answers `403 control_header_required`. `server.mjs` exports the header as `CONTROL_HEADERS`.
 - The answers have no CORS headers.
 - The `Host` of the request must be a loopback name, for example `127.0.0.1` or `localhost`. Else the server answers `403 control_host_not_allowed`. This stops DNS rebinding. `--allow-remote` turns this check off.
 
@@ -108,24 +113,24 @@ The control API is for test tools only. A web page cannot call it:
 | `GET /__control/events` | Each accepted event, one for each id, with the count of duplicates. |
 | `GET /__control/issues` | The groups of the grouping model, with `times_seen`. |
 | `POST /__control/reset` | Clears all state. |
-| `POST /__control/config` | Changes the config: `strict`, `rateLimitPerMinute`, `supportedTypes`, `spoolFull`, `maxBodyBytes`, `maxItemBytes`, `failureLimit`, `maxRequests`, `keys`. |
+| `POST /__control/config` | Changes the config: `strict`, `rateLimitPerMinute`, `supportedTypes`, `spoolFull`, `maxBodyBytes`, `maxItemBytes`, `failureLimit`, `maxRequests`, `keys`, `headerNames`, `protocolVersion`. With `headerNames: ["rustybar"]` and `protocolVersion: "1.0"`, the server sends only the old header names, as a server older than v0.5.0 does. |
 | `POST /__control/faults` | Adds faults. Each fault applies to one `POST`, in order. |
 
 A fault is one of these objects:
 
 | Fault | Effect |
 |---|---|
-| `{"status": 503, "code": "cannot_store", "retryAfter": 2}` | Answers this error. `rateLimits` sets `Rustybar-Rate-Limits`. |
+| `{"status": 503, "code": "cannot_store", "retryAfter": 2}` | Answers this error. `rateLimits` sets `Mothtrap-Rate-Limits` and `Rustybar-Rate-Limits`. |
 | `{"dropResponse": true}` | Keeps the items, then closes the connection with no answer. |
 | `{"delayMs": 10000}` | Waits, then answers as usual. |
 | `{"html": true}` | Answers `200` with an HTML page. |
 
 ## Run the suite in an SDK repo
 
-Each SDK repo pins a tag of this repo in the file `.protocol-ref`, for example `protocol-v1.0.0`. The script `scripts/fetch-protocol.sh` of the SDK repo clones that tag into `.rustybar-protocol/` and installs the reference server. Then the SDK repo runs:
+Each SDK repo pins a tag of this repo in the file `.protocol-ref`, for example `protocol-v1.1.0`. The script `scripts/fetch-protocol.sh` of the SDK repo clones that tag into `.mothtrap-protocol/` and installs the reference server. Then the SDK repo runs:
 
 ```sh
-node .rustybar-protocol/contract/runner/run.mjs --root .
+node .mothtrap-protocol/contract/runner/run.mjs --root .
 ```
 
 The runner reads the drivers of the SDK repo and the scenarios of the pinned tag.
@@ -155,13 +160,16 @@ The runner gives the command these environment variables:
 
 | Variable | Value |
 |---|---|
-| `RUSTYBAR_URL` | The base URL of the server. |
-| `RUSTYBAR_SERVER_KEY`, `RUSTYBAR_BROWSER_KEY` | The active keys. |
-| `RUSTYBAR_DISABLED_SERVER_KEY`, `RUSTYBAR_DISABLED_BROWSER_KEY` | The disabled keys. |
-| `RUSTYBAR_DOWN_URL` | A URL with no server, for the "server is down" case. |
-| `RUSTYBAR_CONTROL_URL` | The base URL of the control API. Send the header `rustybar-control: 1` with each request. It is empty on the real-server backend. |
-| `RUSTYBAR_RELEASE`, `RUSTYBAR_ENVIRONMENT` | `contract@1.2.3` and `contract`. |
-| `RUSTYBAR_SCENARIO` | The scenario name. |
+| `MOTHTRAP_URL` | The base URL of the server. |
+| `MOTHTRAP_SERVER_KEY`, `MOTHTRAP_BROWSER_KEY` | The active keys. |
+| `MOTHTRAP_DISABLED_SERVER_KEY`, `MOTHTRAP_DISABLED_BROWSER_KEY` | The disabled keys. |
+| `MOTHTRAP_LEGACY_SERVER_KEY`, `MOTHTRAP_LEGACY_BROWSER_KEY` | Active keys with the old prefixes `rbs_` and `rbp_`. They are empty on the real-server backend when the runner has no such keys. |
+| `MOTHTRAP_DOWN_URL` | A URL with no server, for the "server is down" case. |
+| `MOTHTRAP_CONTROL_URL` | The base URL of the control API. Send the header `mothtrap-control: 1` with each request. It is empty on the real-server backend. |
+| `MOTHTRAP_RELEASE`, `MOTHTRAP_ENVIRONMENT` | `contract@1.2.3` and `contract`. |
+| `MOTHTRAP_SCENARIO` | The scenario name. |
+
+The runner also gives each value under the old name `RUSTYBAR_*`, for example `RUSTYBAR_URL`, so that the drivers of protocol 1.0 still work. The old names go away with server v1.0.0. A driver reads the `MOTHTRAP_*` names.
 
 ## The scenarios
 
@@ -189,6 +197,8 @@ The runner gives the command these environment variables:
 | `retry_limit` | Sends one event. The server answers `503` four times. | 4 requests, then the SDK drops the batch. |
 | `rate_limit` | Sends 4 events, one flush for each. The key limit is 2 each minute. | `202`, `202`, `429`, then no request. |
 | `unsupported_type` | Sends 2 events, one flush for each. The server does not accept `event`. | One request only. |
+| `unsupported_type_legacy_header` | The same as `unsupported_type`. The server acts as a server older than v0.5.0: it sends only `Rustybar-Protocol: 1.0` and `Rustybar-Rate-Limits`. | One request only. The SDK reads the old header name. |
+| `protocol_header` | Sends one message. | Each request has `Mothtrap-Protocol: 1.1` or later, or, for a browser request with no custom header, the query parameter `protocol=1.1` or later. No request has `Rustybar-Protocol`. `sdk.name` starts with `mothtrap.`. |
 | `invalid_key` | Sends 3 events with the disabled key, one flush for each. Prints `sdk_errors`, the count of errors that the SDK logged. | One request, `sdk_errors` = 1, the app works. |
 | `too_large` | Sends 4 messages, each with about 3 KB of `extra`, in one flush. The body limit is 10,000 bytes. | `413`, then two halves with `202`. |
 | `payload_budget` | Attaches a deep, wide value with long strings to `extra`. | The event is in the budget and valid. |
@@ -196,7 +206,7 @@ The runner gives the command these environment variables:
 | `queue_job` | Runs `FirstJob` (adds the breadcrumb `first-job-crumb`, then fails) and `SecondJob` (fails). | Two events with `contexts.job`. No leak of breadcrumbs. |
 | `console_command` | Runs the failing command `contract:fail`. | One event with `contexts.command`. |
 | `log_no_double` | Reports an exception and logs it. | One event. |
-| `bridge_exception` | (The rustybar server only.) | Skipped on the reference server. |
+| `bridge_exception` | (The Mothtrap server only.) | Skipped on the reference server. |
 | `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query. |
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
 | `browser_bundle_hash` | Throws the same error from `app-aaaa1111.js` and `app-bbbb2222.js`. | One issue. |
@@ -212,25 +222,32 @@ The server scenarios test the server, not an SDK. Only the `reference-client` dr
 | `server_errors` | Sends 12 requests that the server must refuse: no key, a malformed key, an unknown key, a server key in the query, a server key with `Origin`, the path `/api/ingest/v2/batch`, a `GET`, the type `application/xml`, the encoding `snappy`, a body that is not JSON, a batch with no item list, and 101 items. | Each answer has the status and the error code of sections 3 and 6, a message and a `docs` URL. Each `POST` answer has `Access-Control-Allow-Origin: *`. No event is stored. |
 | `server_key_disabled` | Sends with the disabled server key and with the disabled browser key. | Both get `403 key_disabled`. |
 | `server_cors` | Sends a preflight, then a simple browser `POST` with the browser key in the query. | The preflight gets `204` and the headers of section 4. The `POST` gets `202` with `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers`. No answer has `Access-Control-Allow-Credentials`. |
-| `server_item_results` | Sends a batch with a valid event, an item with a bad id, an item of an unknown type and an item with data that is not an object. Then sends a batch with no valid item. | The first answer is `202` with one result for each item, in order, and a `Rustybar-Rate-Limits` entry with the reason `unsupported`. The second answer is `422 no_item_accepted`. Both have the rate-limit headers. |
+| `server_item_results` | Sends a batch with a valid event, an item with a bad id, an item of an unknown type and an item with data that is not an object. Then sends a batch with no valid item. | The first answer is `202` with one result for each item, in order, and a `Mothtrap-Rate-Limits` entry with the reason `unsupported`. `Rustybar-Rate-Limits` has the same value. The second answer is `422 no_item_accepted`. Both have the rate-limit headers. |
 | `server_idempotency` | Sends the same batch two times. | Both items are `accepted` with the same id. The server keeps one event, and the issue counts it one time. |
+| `server_legacy_key` | Sends a batch with the old-prefix server key (`rbs_`) in the header, a batch with the old-prefix browser key (`rbp_`) in the query, and a batch with a key of the prefix `xxs_`. | The first two get `202`. The last one gets `401 malformed_key`. On the real server, the scenario needs the legacy keys (below). |
+| `server_legacy_header` | Sends a batch as a client of protocol 1.0: `Rustybar-Protocol: 1.0`, no `Mothtrap-Protocol`, the SDK name `rustybar.contract.reference` and an item of an unknown type. Then sends a preflight that asks for `rustybar-protocol`. | The batch gets `202` with `Mothtrap-Protocol` and `Rustybar-Protocol` of the same value, 1.1 or later. `Mothtrap-Rate-Limits` and `Rustybar-Rate-Limits` have the same `unsupported` entry. The preflight allows `mothtrap-protocol` and `rustybar-protocol`. |
+
+Each answer of the server scenarios must have `Mothtrap-Protocol` with a version of 1.1 or later, and `Rustybar-Protocol` with the same value.
 
 ## The real-server backend
 
-With `--server-url`, the runner sends to a running rustybar server. The scenarios stay the same.
+With `--server-url`, the runner sends to a running Mothtrap server. The scenarios stay the same.
 
 The runner reads the keys and the API token from environment variables. It never takes them as arguments, so that they do not show in a process list or a CI log:
 
 | Variable | Value |
 |---|---|
-| `RUSTYBAR_CONTRACT_SERVER_KEY` | An active server key (`rbs_`). |
-| `RUSTYBAR_CONTRACT_BROWSER_KEY` | An active browser key (`rbp_`) of the same project. |
-| `RUSTYBAR_CONTRACT_API_TOKEN` | An API token with the ability `issues:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
-| `RUSTYBAR_CONTRACT_DISABLED_SERVER_KEY`, `RUSTYBAR_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
+| `MOTHTRAP_CONTRACT_SERVER_KEY` | An active server key (`mts_`). |
+| `MOTHTRAP_CONTRACT_BROWSER_KEY` | An active browser key (`mtp_`) of the same project. |
+| `MOTHTRAP_CONTRACT_API_TOKEN` | An API token with the ability `issues:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
+| `MOTHTRAP_CONTRACT_DISABLED_SERVER_KEY`, `MOTHTRAP_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
+| `MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY`, `MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY` | Optional. Two active keys of the same project with the old prefixes `rbs_` and `rbp_`. Without them, `server_legacy_key` is skipped. |
+
+The runner also reads the old names `RUSTYBAR_CONTRACT_*` until server v1.0.0. If a `MOTHTRAP_CONTRACT_*` variable is not set, the runner reads the old name and prints a warning with the two names. It never prints a value.
 
 How the backend works:
 
-1. The runner starts a recording proxy (`runner/proxy.mjs`) on `127.0.0.1`. The drivers get the URL of the proxy as `RUSTYBAR_URL`.
+1. The runner starts a recording proxy (`runner/proxy.mjs`) on `127.0.0.1`. The drivers get the URL of the proxy as `MOTHTRAP_URL`.
 2. The proxy forwards each request to the server. It keeps a record of each request in the shape of the reference server: method, headers, query, the decoded batch, the schema errors, the status, the answer and its headers. The records hold no key.
 3. The proxy applies the faults of a scenario. A `status` or `html` fault answers with no call to the server. A `dropResponse` fault forwards the request, then closes the connection. A `delayMs` fault waits, then forwards the request.
 4. After the driver ends, the runner reads each accepted event through `GET /api/v1/projects/{project}/events/{event_id}`. The worker stores an event some time after the `202` answer, so the runner waits for it.
@@ -250,8 +267,8 @@ The server loads new keys on a timer. Thus the runner waits until the server acc
 Example against a local server:
 
 ```sh
-export RUSTYBAR_CONTRACT_SERVER_KEY=...   # from install --json or project:create --json
-export RUSTYBAR_CONTRACT_BROWSER_KEY=...
-export RUSTYBAR_CONTRACT_API_TOKEN=...    # from token:create --json
+export MOTHTRAP_CONTRACT_SERVER_KEY=...   # from install --json or project:create --json
+export MOTHTRAP_CONTRACT_BROWSER_KEY=...
+export MOTHTRAP_CONTRACT_API_TOKEN=...    # from token:create --json
 node contract/runner/run.mjs --server-url http://127.0.0.1:8080
 ```

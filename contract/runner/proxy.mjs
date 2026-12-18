@@ -1,6 +1,6 @@
 // The recording proxy of the real-server backend.
 //
-// It stands between the drivers and a real rustybar server. It forwards each
+// It stands between the drivers and a real Mothtrap server. It forwards each
 // request and keeps a record of it in the shape of the reference server
 // records: method, headers, query, the decoded batch, the status, the answer
 // and its headers. A scenario check reads these records, as it reads the
@@ -16,7 +16,7 @@
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import zlib from "node:zlib";
-import { validateBatch } from "../server/server.mjs";
+import { protocolHeaders, validateBatch } from "../server/server.mjs";
 
 /** The headers that a proxy must not forward (RFC 9110, section 7.6.1). */
 const HOP_BY_HOP = new Set([
@@ -34,14 +34,14 @@ const HOP_BY_HOP = new Set([
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-expose-headers":
-    "retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset, rustybar-rate-limits, rustybar-protocol, deprecation, sunset",
+    "retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset, mothtrap-rate-limits, mothtrap-protocol, rustybar-rate-limits, rustybar-protocol, deprecation, sunset",
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The prefix of a key and a mark, so that a record shows the scope but not the secret. */
 export function redactKey(value) {
-  const match = /^(rb[sp]_)[0-9a-f]{32}$/.exec(value ?? "");
+  const match = /^((?:mt|rb)[sp]_)[0-9a-f]{32}$/.exec(value ?? "");
   if (match) return `${match[1]}[redacted]`;
   return value ? "[redacted]" : value;
 }
@@ -179,13 +179,13 @@ export function createRecordingProxy({ upstream, maxRequests = 1000 }) {
     if (fault?.html) {
       entry.status = fault.status ?? 200;
       res.writeHead(entry.status, { ...CORS, "content-type": "text/html" });
-      res.end("<!doctype html><title>Proxy</title><p>Not the rustybar server.</p>");
+      res.end("<!doctype html><title>Proxy</title><p>Not the Mothtrap server.</p>");
       return;
     }
     if (fault?.status) {
       const headers = { ...CORS, "content-type": "application/json" };
       if (fault.retryAfter !== undefined) headers["retry-after"] = String(fault.retryAfter);
-      if (fault.rateLimits) headers["rustybar-rate-limits"] = fault.rateLimits;
+      if (fault.rateLimits) Object.assign(headers, protocolHeaders(["mothtrap", "rustybar"], { rateLimits: fault.rateLimits }));
       const code = fault.code ?? "internal_error";
       const body = { error: { code, message: fault.message ?? code } };
       entry.status = fault.status;

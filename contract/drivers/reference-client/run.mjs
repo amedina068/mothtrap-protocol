@@ -11,30 +11,57 @@ function event(fields) {
     timestamp: new Date().toISOString(),
     level: "error",
     platform: "other",
-    release: env.RUSTYBAR_RELEASE,
-    environment: env.RUSTYBAR_ENVIRONMENT,
+    release: env.MOTHTRAP_RELEASE,
+    environment: env.MOTHTRAP_ENVIRONMENT,
     ...fields,
   };
 }
 
-async function send(events, { gzip = false } = {}) {
+async function post(events, { gzip = false } = {}) {
   const body = JSON.stringify({
     sent_at: new Date().toISOString(),
-    sdk: { name: "rustybar.contract.reference", version: "0.1.0" },
+    sdk: { name: "mothtrap.contract.reference", version: "0.1.0" },
     items: events.map((data) => ({ type: "event", id: randomUUID(), data })),
   });
-  const response = await fetch(`${env.RUSTYBAR_URL}/api/ingest/v1/batch`, {
+  const response = await fetch(`${env.MOTHTRAP_URL}/api/ingest/v1/batch`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${env.RUSTYBAR_SERVER_KEY}`,
+      authorization: `Bearer ${env.MOTHTRAP_SERVER_KEY}`,
       "content-type": "application/json",
-      "rustybar-protocol": "1.0",
-      "user-agent": "rustybar.contract.reference/0.1.0",
+      "mothtrap-protocol": "1.1",
+      "user-agent": "mothtrap.contract.reference/0.1.0",
       ...(gzip ? { "content-encoding": "gzip" } : {}),
     },
     body: gzip ? gzipSync(body) : body,
   });
-  return response.status;
+  return response;
+}
+
+async function send(events, options) {
+  return (await post(events, options)).status;
+}
+
+/**
+ * The item types that the answer blocks (PROTOCOL.md, section 7). The client
+ * reads Mothtrap-Rate-Limits first, and Rustybar-Rate-Limits of a server
+ * older than v0.5.0 as a fallback. An empty type list blocks all types.
+ */
+function blockedTypes(response) {
+  const value =
+    response.headers.get("mothtrap-rate-limits") ?? response.headers.get("rustybar-rate-limits") ?? "";
+  return value
+    .split(",")
+    .map((entry) => entry.trim().split(":"))
+    .filter((parts) => parts.length >= 3)
+    .flatMap(([, types]) => (types === "" ? ["*"] : types.split(";")));
+}
+
+/** Sends two events, one batch each. It does not send the second when the first answer blocks events. */
+async function sendUntilBlocked() {
+  const first = await post([event({ message: { formatted: "First" } })]);
+  const blocked = blockedTypes(first);
+  if (blocked.includes("event") || blocked.includes("*")) return first.status;
+  return send([event({ message: { formatted: "Second" } })]);
 }
 
 const scenarios = {
@@ -49,6 +76,9 @@ const scenarios = {
   release_environment: () => send([event({ message: { formatted: "Release check" } })]),
   batching: () => send([1, 2, 3].map((n) => event({ message: { formatted: `Item ${n}` } }))),
   gzip: () => send([event({ message: { formatted: "Large" }, extra: { text: "x".repeat(1000), more: "y".repeat(1000) } })], { gzip: true }),
+  unsupported_type: sendUntilBlocked,
+  unsupported_type_legacy_header: sendUntilBlocked,
+  protocol_header: () => send([event({ message: { formatted: "Protocol header" } })]),
   fingerprint_override: () =>
     send([
       event({ message: { formatted: "First" }, fingerprint: ["contract-group"] }),
@@ -58,12 +88,12 @@ const scenarios = {
 
 // The server scenarios. Each probe is one hand-made request with the header
 // x-contract-probe, so that a check can find the record of each probe.
-const BATCH_URL = `${env.RUSTYBAR_URL}/api/ingest/v1/batch`;
+const BATCH_URL = `${env.MOTHTRAP_URL}/api/ingest/v1/batch`;
 
-function probe(name, { url = BATCH_URL, method = "POST", headers = {}, body } = {}) {
+function probe(name, { url = BATCH_URL, method = "POST", headers = {}, body, protocolHeader = true } = {}) {
   return fetch(url, {
     method,
-    headers: { "x-contract-probe": name, "rustybar-protocol": "1.0", ...headers },
+    headers: { "x-contract-probe": name, ...(protocolHeader ? { "mothtrap-protocol": "1.1" } : {}), ...headers },
     body,
   }).then((response) => response.status);
 }
@@ -73,19 +103,19 @@ const bearer = (key) => ({ authorization: `Bearer ${key}`, "content-type": "appl
 const oneEvent = (name, id = randomUUID()) =>
   json({
     sent_at: new Date().toISOString(),
-    sdk: { name: "rustybar.contract.reference", version: "0.1.0" },
+    sdk: { name: "mothtrap.contract.reference", version: "0.1.0" },
     items: [{ type: "event", id, data: event({ message: { formatted: `Probe ${name}` } }) }],
   });
-const unknownKey = () => `rbs_${randomUUID().replaceAll("-", "")}`;
+const unknownKey = () => `mts_${randomUUID().replaceAll("-", "")}`;
 
 Object.assign(scenarios, {
   server_errors: async () => {
-    const key = env.RUSTYBAR_SERVER_KEY;
+    const key = env.MOTHTRAP_SERVER_KEY;
     await probe("missing_key", { headers: { "content-type": "application/json" }, body: oneEvent("missing_key") });
-    await probe("malformed_key", { headers: bearer("rbs_not-a-key"), body: oneEvent("malformed_key") });
+    await probe("malformed_key", { headers: bearer("mts_not-a-key"), body: oneEvent("malformed_key") });
     await probe("invalid_key", { headers: bearer(unknownKey()), body: oneEvent("invalid_key") });
     await probe("key_in_query", {
-      url: `${BATCH_URL}?key=${key}&protocol=1.0`,
+      url: `${BATCH_URL}?key=${key}&protocol=1.1`,
       headers: { "content-type": "text/plain;charset=UTF-8" },
       body: oneEvent("key_in_query"),
     });
@@ -94,7 +124,7 @@ Object.assign(scenarios, {
       body: oneEvent("server_key_in_browser"),
     });
     await probe("unknown_version", {
-      url: `${env.RUSTYBAR_URL}/api/ingest/v2/batch`,
+      url: `${env.MOTHTRAP_URL}/api/ingest/v2/batch`,
       headers: bearer(key),
       body: oneEvent("unknown_version"),
     });
@@ -113,7 +143,7 @@ Object.assign(scenarios, {
       headers: bearer(key),
       body: json({
         sent_at: new Date().toISOString(),
-        sdk: { name: "rustybar.contract.reference", version: "0.1.0" },
+        sdk: { name: "mothtrap.contract.reference", version: "0.1.0" },
         items: Array.from({ length: 101 }, (_, n) => ({
           type: "event",
           id: randomUUID(),
@@ -125,11 +155,11 @@ Object.assign(scenarios, {
   },
   server_key_disabled: async () => {
     await probe("disabled_server_key", {
-      headers: bearer(env.RUSTYBAR_DISABLED_SERVER_KEY),
+      headers: bearer(env.MOTHTRAP_DISABLED_SERVER_KEY),
       body: oneEvent("disabled_server_key"),
     });
     await probe("disabled_browser_key", {
-      url: `${BATCH_URL}?key=${env.RUSTYBAR_DISABLED_BROWSER_KEY}&protocol=1.0`,
+      url: `${BATCH_URL}?key=${env.MOTHTRAP_DISABLED_BROWSER_KEY}&protocol=1.1`,
       headers: { "content-type": "text/plain;charset=UTF-8" },
       body: oneEvent("disabled_browser_key"),
     });
@@ -145,15 +175,15 @@ Object.assign(scenarios, {
       },
     });
     await probe("browser_post", {
-      url: `${BATCH_URL}?key=${env.RUSTYBAR_BROWSER_KEY}&protocol=1.0`,
+      url: `${BATCH_URL}?key=${env.MOTHTRAP_BROWSER_KEY}&protocol=1.1`,
       headers: { "content-type": "text/plain;charset=UTF-8", origin: "https://app.example" },
       body: oneEvent("browser_post"),
     });
     return 0;
   },
   server_item_results: async () => {
-    const headers = bearer(env.RUSTYBAR_SERVER_KEY);
-    const sdk = { name: "rustybar.contract.reference", version: "0.1.0" };
+    const headers = bearer(env.MOTHTRAP_SERVER_KEY);
+    const sdk = { name: "mothtrap.contract.reference", version: "0.1.0" };
     await probe("mixed", {
       headers,
       body: json({
@@ -177,9 +207,50 @@ Object.assign(scenarios, {
     });
     return 0;
   },
+  server_legacy_key: async () => {
+    await probe("legacy_server_key", {
+      headers: bearer(env.MOTHTRAP_LEGACY_SERVER_KEY),
+      body: oneEvent("legacy_server_key"),
+    });
+    await probe("legacy_browser_key", {
+      url: `${BATCH_URL}?key=${env.MOTHTRAP_LEGACY_BROWSER_KEY}&protocol=1.1`,
+      headers: { "content-type": "text/plain;charset=UTF-8", origin: "https://app.example" },
+      body: oneEvent("legacy_browser_key"),
+    });
+    await probe("unknown_prefix", {
+      headers: bearer(`xxs_${randomUUID().replaceAll("-", "")}`),
+      body: oneEvent("unknown_prefix"),
+    });
+    return 0;
+  },
+  server_legacy_header: async () => {
+    // A client of protocol 1.0: the old header name and the old SDK name.
+    await probe("old_header_batch", {
+      protocolHeader: false,
+      headers: { ...bearer(env.MOTHTRAP_SERVER_KEY), "rustybar-protocol": "1.0" },
+      body: json({
+        sent_at: new Date().toISOString(),
+        sdk: { name: "rustybar.contract.reference", version: "0.1.0" },
+        items: [
+          { type: "event", id: randomUUID(), data: event({ message: { formatted: "Probe old_header_batch" } }) },
+          { type: "contract_unknown_type", id: randomUUID(), data: {} },
+        ],
+      }),
+    });
+    await probe("old_header_preflight", {
+      method: "OPTIONS",
+      protocolHeader: false,
+      headers: {
+        origin: "https://app.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization, content-type, rustybar-protocol",
+      },
+    });
+    return 0;
+  },
   server_idempotency: async () => {
     const body = oneEvent("idempotency");
-    const headers = bearer(env.RUSTYBAR_SERVER_KEY);
+    const headers = bearer(env.MOTHTRAP_SERVER_KEY);
     await probe("first", { headers, body });
     await probe("second", { headers, body });
     return 0;

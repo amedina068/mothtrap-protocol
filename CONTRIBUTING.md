@@ -1,10 +1,10 @@
 # Contributing
 
-This repo holds the rustybar ingest protocol v1, the reference server and the contract suite. The SDKs are in their own repos:
+This repo holds the Mothtrap ingest protocol v1, the reference server and the contract suite. The SDKs are in their own repos:
 
-- [`amedina068/rustybar-php`](https://github.com/amedina068/rustybar-php)
-- [`amedina068/rustybar-laravel`](https://github.com/amedina068/rustybar-laravel)
-- [`amedina068/rustybar-js`](https://github.com/amedina068/rustybar-js)
+- [`amedina068/mothtrap-php`](https://github.com/amedina068/mothtrap-php)
+- [`amedina068/mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel)
+- [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js)
 
 Send an issue about one SDK to the repo of that SDK. Send an issue about the protocol, the schema or a scenario to this repo.
 
@@ -19,8 +19,8 @@ Send an issue about one SDK to the repo of that SDK. Send an issue about the pro
 You need Node 22.12 or later with npm.
 
 ```sh
-git clone https://github.com/amedina068/rustybar-protocol.git
-cd rustybar-protocol
+git clone https://github.com/amedina068/mothtrap-protocol.git
+cd mothtrap-protocol
 npm ci --prefix contract
 ```
 
@@ -35,8 +35,8 @@ npm ci --prefix contract
 To run the drivers of an SDK against your local change, run the runner of this repo with `--root` in the SDK repo:
 
 ```sh
-cd ../rustybar-php
-node ../rustybar-protocol/contract/runner/run.mjs --root .
+cd ../mothtrap-php
+node ../mothtrap-protocol/contract/runner/run.mjs --root .
 ```
 
 ## A change to the protocol

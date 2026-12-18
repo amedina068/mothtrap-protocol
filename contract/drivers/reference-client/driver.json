@@ -15,6 +15,11 @@
     "server_key_disabled",
     "server_cors",
     "server_item_results",
-    "server_idempotency"
+    "server_idempotency",
+    "unsupported_type",
+    "unsupported_type_legacy_header",
+    "protocol_header",
+    "server_legacy_key",
+    "server_legacy_header"
   ]
 }

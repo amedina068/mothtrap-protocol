@@ -6,6 +6,8 @@ const EXPOSE = [
   "ratelimit-limit",
   "ratelimit-remaining",
   "ratelimit-reset",
+  "mothtrap-rate-limits",
+  "mothtrap-protocol",
   "rustybar-rate-limits",
   "rustybar-protocol",
   "deprecation",
@@ -23,7 +25,7 @@ export default {
     assert.deepEqual(headerList(preflight, "access-control-allow-methods"), ["options", "post"]);
     assert.deepEqual(
       headerList(preflight, "access-control-allow-headers"),
-      ["authorization", "content-encoding", "content-type", "rustybar-protocol"],
+      ["authorization", "content-encoding", "content-type", "mothtrap-protocol", "rustybar-protocol"],
     );
     assert.equal(header(preflight, "access-control-max-age"), "3600");
     assert.equal(header(preflight, "access-control-allow-credentials"), undefined);

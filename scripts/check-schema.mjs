@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPECTED_ID =
-  "https://github.com/amedina068/rustybar-protocol/raw/main/protocol/ingest-v1.schema.json";
+  "https://github.com/amedina068/mothtrap-protocol/raw/main/protocol/ingest-v1.schema.json";
 
 const lock = JSON.parse(readFileSync(join(root, "protocol/server.lock"), "utf8"));
 const local = JSON.parse(readFileSync(join(root, "protocol/ingest-v1.schema.json"), "utf8"));
@@ -27,7 +27,7 @@ const raw = execFileSync(
   "gh",
   [
     "api",
-    `repos/amedina068/rustybar/contents/${lock.schema_path}?ref=${lock.server_tag}`,
+    `repos/amedina068/mothtrap/contents/${lock.schema_path}?ref=${lock.server_tag}`,
     "-H",
     "Accept: application/vnd.github.raw",
   ],

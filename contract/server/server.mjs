@@ -5,10 +5,11 @@
 // schema validation, the per-item results, the error codes and the rate-limit
 // headers. It keeps everything in memory. A control API under /__control/
 // lets the tests read what arrived and inject faults. The control API has no
-// CORS. It answers only a request with the header "rustybar-control: 1" and a
-// loopback Host, so that a web page cannot call it.
+// CORS. It answers only a request with the header "mothtrap-control: 1" (or
+// the old name "rustybar-control: 1") and a loopback Host, so that a web page
+// cannot call it.
 //
-// It is a test tool. It is not the rustybar server, and it does not store
+// It is a test tool. It is not the Mothtrap server, and it does not store
 // events in a database.
 
 import { randomUUID } from "node:crypto";
@@ -21,26 +22,36 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { fingerprintOf, titleOf } from "./grouping.mjs";
 
-export const PROTOCOL_VERSION = "1.0";
+export const PROTOCOL_VERSION = "1.1";
 export const MIB = 1024 * 1024;
 
-/** The keys that each new server knows. Each one is a valid key form. */
+/**
+ * The keys that each new server knows. Each one is a valid key form. The
+ * legacy keys have the prefixes of protocol 1.0 (rbs_ and rbp_). The server
+ * accepts them until server v1.0.0 (PROTOCOL.md, "Changes in 1.1").
+ */
 export const TEST_KEYS = Object.freeze({
-  server: "rbs_0123456789abcdef0123456789abcdef",
-  browser: "rbp_fedcba9876543210fedcba9876543210",
-  disabledServer: "rbs_dddddddddddddddddddddddddddddddd",
-  disabledBrowser: "rbp_dddddddddddddddddddddddddddddddd",
+  server: "mts_0123456789abcdef0123456789abcdef",
+  browser: "mtp_fedcba9876543210fedcba9876543210",
+  disabledServer: "mts_dddddddddddddddddddddddddddddddd",
+  disabledBrowser: "mtp_dddddddddddddddddddddddddddddddd",
+  legacyServer: "rbs_0123456789abcdef0123456789abcdef",
+  legacyBrowser: "rbp_fedcba9876543210fedcba9876543210",
 });
 
-const KEY_FORM = /^rb[sp]_[0-9a-f]{32}$/;
+const KEY_FORM = /^(mt|rb)[sp]_[0-9a-f]{32}$/;
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const BATCH_PATH = /^\/api\/ingest\/v1\/batch\/?$/;
 const ANY_VERSION_PATH = /^\/api\/ingest\/[^/]+\/batch\/?$/;
 const MAX_ITEMS = 100;
 const MAX_CONTROL_BODY_BYTES = MIB;
 
-/** The header that each request to the control API must send. */
-export const CONTROL_HEADERS = Object.freeze({ "rustybar-control": "1" });
+/**
+ * The header that each request to the control API must send. The server also
+ * accepts the old name "rustybar-control: 1" of protocol 1.0.
+ */
+export const CONTROL_HEADERS = Object.freeze({ "mothtrap-control": "1" });
+const CONTROL_HEADER_NAMES = ["mothtrap-control", "rustybar-control"];
 const LOOPBACK_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i;
 
 /** Item types and the key scopes that can send them (PROTOCOL.md, section 3). */
@@ -57,7 +68,7 @@ const MESSAGES = {
   method_not_allowed: "Use POST or OPTIONS on this path.",
   too_many_failures: "This client address sent too many keys that are not valid. Wait and try again.",
   missing_key: "The request has no key. Send the key in the Authorization header.",
-  malformed_key: "The key does not have the form of a rustybar key.",
+  malformed_key: "The key does not have the form of a Mothtrap key.",
   invalid_key:
     "The key is not valid for this endpoint. Copy the current key from the Keys page of the project.",
   key_disabled: "The key is disabled. Turn it on or use another key.",
@@ -129,11 +140,22 @@ function defaultConfig() {
     /** The count of request records that the server keeps. Older ones go. */
     maxRequests: 1000,
     docsUrl: "http://localhost/docs/ingest/v1",
+    /**
+     * The names of the protocol headers in the answers: "mothtrap" sends
+     * Mothtrap-Protocol and Mothtrap-Rate-Limits, "rustybar" sends
+     * Rustybar-Protocol and Rustybar-Rate-Limits. A server of protocol 1.1
+     * sends both. ["rustybar"] acts as a server older than v0.5.0.
+     */
+    headerNames: ["mothtrap", "rustybar"],
+    /** The protocol version in the answers. "1.0" acts as a server older than v0.5.0. */
+    protocolVersion: PROTOCOL_VERSION,
     keys: [
       { key: TEST_KEYS.server, scope: "server", active: true },
       { key: TEST_KEYS.browser, scope: "browser", active: true },
       { key: TEST_KEYS.disabledServer, scope: "server", active: false },
       { key: TEST_KEYS.disabledBrowser, scope: "browser", active: false },
+      { key: TEST_KEYS.legacyServer, scope: "server", active: true },
+      { key: TEST_KEYS.legacyBrowser, scope: "browser", active: true },
     ],
   };
 }
@@ -207,11 +229,35 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function corsHeaders() {
+/**
+ * The protocol headers under each configured name, for example
+ * { "mothtrap-protocol": "1.1", "rustybar-protocol": "1.1" }.
+ *
+ * @param {string[]} names The prefixes, "mothtrap" and "rustybar".
+ * @param {{ protocol?: string, rateLimits?: string }} values
+ */
+export function protocolHeaders(names, { protocol, rateLimits }) {
+  const headers = {};
+  for (const name of names) {
+    if (protocol !== undefined) headers[`${name}-protocol`] = protocol;
+    if (rateLimits !== undefined) headers[`${name}-rate-limits`] = rateLimits;
+  }
+  return headers;
+}
+
+function corsHeaders(names) {
+  const exposed = names.flatMap((name) => [`${name}-rate-limits`, `${name}-protocol`]);
   return {
     "access-control-allow-origin": "*",
-    "access-control-expose-headers":
-      "retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset, rustybar-rate-limits, rustybar-protocol, deprecation, sunset",
+    "access-control-expose-headers": [
+      "retry-after",
+      "ratelimit-limit",
+      "ratelimit-remaining",
+      "ratelimit-reset",
+      ...exposed,
+      "deprecation",
+      "sunset",
+    ].join(", "),
   };
 }
 
@@ -334,7 +380,8 @@ export function createReferenceServer(options = {}) {
 
   async function handleIngest(req, res, url, entry) {
     const now = Date.now();
-    const cors = corsHeaders();
+    const names = state.config.headerNames;
+    const cors = corsHeaders(names);
     const send = (status, body, headers = {}) => {
       entry.status = status;
       entry.response = body;
@@ -371,8 +418,12 @@ export function createReferenceServer(options = {}) {
       entry.response_headers = {
         "access-control-allow-origin": "*",
         "access-control-allow-methods": "POST, OPTIONS",
-        "access-control-allow-headers":
-          "authorization, content-type, content-encoding, rustybar-protocol",
+        "access-control-allow-headers": [
+          "authorization",
+          "content-type",
+          "content-encoding",
+          ...names.map((name) => `${name}-protocol`),
+        ].join(", "),
         "access-control-max-age": "3600",
       };
       res.writeHead(204, entry.response_headers);
@@ -407,13 +458,13 @@ export function createReferenceServer(options = {}) {
     if (fault?.html) {
       entry.status = fault.status ?? 200;
       res.writeHead(entry.status, { ...cors, "content-type": "text/html" });
-      res.end("<!doctype html><title>Proxy</title><p>Not the rustybar server.</p>");
+      res.end("<!doctype html><title>Proxy</title><p>Not the Mothtrap server.</p>");
       return;
     }
     if (fault?.status) {
       const headers = {};
       if (fault.retryAfter !== undefined) headers["retry-after"] = String(fault.retryAfter);
-      if (fault.rateLimits) headers["rustybar-rate-limits"] = fault.rateLimits;
+      if (fault.rateLimits) Object.assign(headers, protocolHeaders(names, { rateLimits: fault.rateLimits }));
       return fail(fault.status, fault.code ?? "internal_error", headers, fault.message);
     }
 
@@ -454,7 +505,7 @@ export function createReferenceServer(options = {}) {
     if (state.config.spoolFull) {
       return fail(429, "spool_full", {
         "retry-after": "30",
-        "rustybar-rate-limits": "30::project:spool_full",
+        ...protocolHeaders(names, { rateLimits: "30::project:spool_full" }),
       });
     }
 
@@ -588,7 +639,7 @@ export function createReferenceServer(options = {}) {
       "ratelimit-limit": String(bucket.limit),
       "ratelimit-remaining": String(bucket.remaining(now)),
       "ratelimit-reset": String(bucket.resetSeconds(now)),
-      "rustybar-protocol": PROTOCOL_VERSION,
+      ...protocolHeaders(names, { protocol: state.config.protocolVersion }),
     };
     const limits = [];
     if (unsupported.size > 0) limits.push(`86400:${[...unsupported].join(";")}:server:unsupported`);
@@ -599,20 +650,20 @@ export function createReferenceServer(options = {}) {
       return fail(429, "rate_limited", {
         ...rateHeaders,
         "retry-after": String(wait),
-        "rustybar-rate-limits": limits.join(","),
+        ...protocolHeaders(names, { rateLimits: limits.join(",") }),
       });
     }
 
     const accepted = results.filter((result) => result.status === "accepted").length;
     const body = {
-      protocol: PROTOCOL_VERSION,
+      protocol: state.config.protocolVersion,
       project_id: record.projectId ?? state.config.projectId,
       accepted,
       rejected: results.length - accepted,
       items: results,
     };
     const headers = { ...rateHeaders };
-    if (limits.length > 0) headers["rustybar-rate-limits"] = limits.join(",");
+    if (limits.length > 0) Object.assign(headers, protocolHeaders(names, { rateLimits: limits.join(",") }));
     if (accepted === 0) {
       body.error = {
         code: "no_item_accepted",
@@ -630,11 +681,11 @@ export function createReferenceServer(options = {}) {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     };
-    if (req.headers["rustybar-control"] !== "1") {
+    if (!CONTROL_HEADER_NAMES.some((name) => req.headers[name] === "1")) {
       return reply(403, {
         error: {
           code: "control_header_required",
-          message: "Send the header rustybar-control: 1. The control API is for test tools only.",
+          message: "Send the header mothtrap-control: 1. The control API is for test tools only.",
         },
       });
     }
@@ -709,7 +760,10 @@ export function createReferenceServer(options = {}) {
       if (entry.dropped_response) res.socket?.destroy();
     } catch (error) {
       if (!res.headersSent) {
-        res.writeHead(500, { "content-type": "application/json", ...(control ? {} : corsHeaders()) });
+        res.writeHead(500, {
+          "content-type": "application/json",
+          ...(control ? {} : corsHeaders(state.config.headerNames)),
+        });
         res.end(
           JSON.stringify({ error: { code: "internal_error", message: String(error?.message) } }),
         );

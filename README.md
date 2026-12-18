@@ -1,34 +1,38 @@
-# rustybar protocol
+# Mothtrap protocol
 
-The ingest protocol v1 of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker, and its contract suite. The SDKs send errors and log messages with this protocol (`POST /api/ingest/v1/batch`).
+Mothtrap (formerly rustybar) is a self-hosted error tracker. This repo has the ingest protocol v1 of [Mothtrap](https://github.com/amedina068/mothtrap) and its contract suite. The SDKs send errors and log messages with this protocol (`POST /api/ingest/v1/batch`).
 
 This repo has:
 
 - the protocol (`protocol/PROTOCOL.md`) and the JSON Schema of a batch,
-- the reference ingest server, the contract runner and the 37 contract scenarios (`contract/`),
+- the reference ingest server, the contract runner and the 46 contract scenarios (`contract/`),
 - the `reference-client` driver, which sends hand-made batches with no SDK.
 
 The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
 
-Status: nothing is published to Packagist or npm yet. The rustybar server gets the v1 endpoint in v0.4.0.
+Status: nothing is published to Packagist or npm yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules.
 
 ## The SDKs
 
 | Package | Registry | Repo | Purpose |
 |---|---|---|---|
-| `rustybar/rustybar-php` | Packagist | [`amedina068/rustybar-php`](https://github.com/amedina068/rustybar-php) | The PHP core: client, scope, serializer, transport and error handlers. No framework code. |
-| `rustybar/rustybar-laravel` | Packagist | [`amedina068/rustybar-laravel`](https://github.com/amedina068/rustybar-laravel) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs, `rustybar:test`. |
-| `@rustybar/browser` | npm | [`amedina068/rustybar-js`](https://github.com/amedina068/rustybar-js) | The browser core: global handlers, stack parser, breadcrumbs, transport with no preflight. |
-| `@rustybar/vue` | npm | [`amedina068/rustybar-js`](https://github.com/amedina068/rustybar-js) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
+| `mothtrap/mothtrap-php` | Packagist | [`amedina068/mothtrap-php`](https://github.com/amedina068/mothtrap-php) | The PHP core: client, scope, serializer, transport and error handlers. No framework code. |
+| `mothtrap/mothtrap-laravel` | Packagist | [`amedina068/mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs, `mothtrap:test`. |
+| `@mothtrap/browser` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The browser core: global handlers, stack parser, breadcrumbs, transport with no preflight. |
+| `@mothtrap/vue` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
 
-`@rustybar/node` and a Python SDK come when an app needs them.
+`@mothtrap/node` and a Python SDK come when an app needs them.
 
 ## Support
 
-| SDK | Protocol | Oldest rustybar | Runtimes |
+| SDK | Protocol | Oldest server | Runtimes |
 |---|---|---|---|
+| PHP 0.2.x | 1.1 | v0.4.0 | PHP 8.2 to 8.5, Laravel 11, 12 and 13 |
+| JS 0.2.x | 1.1 | v0.4.0 | Modern browsers, Vue 3.3 and later, Inertia 1 to 3 |
 | PHP 0.1.x | 1.0 | v0.4.0 | PHP 8.2 to 8.5, Laravel 11, 12 and 13 |
 | JS 0.1.x | 1.0 | v0.4.0 | Modern browsers, Vue 3.3 and later, Inertia 1 to 3 |
+
+A server older than v0.5.0 accepts only the keys with the old prefixes `rbs_` and `rbp_`. The new prefixes `mts_` and `mtp_` need server v0.5.0.
 
 SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
 
@@ -38,18 +42,18 @@ This is the shape of a Laravel app with Vue and Inertia, such as the apps of the
 
 ### The back end
 
-1. Open the project in rustybar. Copy the server key (`rbs_...`) and the browser key (`rbp_...`) from the Keys page.
+1. Open the project in Mothtrap. Copy the server key (`mts_...`) and the browser key (`mtp_...`) from the Keys page.
 2. Install the package:
 
    ```sh
-   composer require rustybar/rustybar-laravel
+   composer require mothtrap/mothtrap-laravel
    ```
 
 3. Add the values to `.env`:
 
    ```dotenv
-   RUSTYBAR_URL=https://errors.example.com
-   RUSTYBAR_KEY=rbs_...
+   MOTHTRAP_URL=https://errors.example.com
+   MOTHTRAP_KEY=mts_...
    ```
 
 4. In `config/logging.php`, add the channel and put it in the `stack` channel:
@@ -57,11 +61,11 @@ This is the shape of a Laravel app with Vue and Inertia, such as the apps of the
    ```php
    'stack' => [
        'driver' => 'stack',
-       'channels' => ['daily', 'rustybar'],
+       'channels' => ['daily', 'mothtrap'],
    ],
 
-   'rustybar' => [
-       'driver' => 'rustybar',
+   'mothtrap' => [
+       'driver' => 'mothtrap',
        'level' => 'warning',
    ],
    ```
@@ -69,13 +73,13 @@ This is the shape of a Laravel app with Vue and Inertia, such as the apps of the
 5. Set the release in the deploy script, before `config:cache`:
 
    ```sh
-   export RUSTYBAR_RELEASE="$(git rev-parse --short HEAD)"
+   export MOTHTRAP_RELEASE="$(git rev-parse --short HEAD)"
    ```
 
 6. Send a test exception and a test message:
 
    ```sh
-   php artisan rustybar:test
+   php artisan mothtrap:test
    ```
 
 Exceptions need no step. The package registers itself with the exception handler of Laravel.
@@ -85,31 +89,31 @@ Exceptions need no step. The package registers itself with the exception handler
 1. Install the packages:
 
    ```sh
-   npm install @rustybar/browser @rustybar/vue
+   npm install @mothtrap/browser @mothtrap/vue
    ```
 
 2. Add the values to `.env`:
 
    ```dotenv
-   VITE_RUSTYBAR_URL="${RUSTYBAR_URL}"
-   VITE_RUSTYBAR_BROWSER_KEY=rbp_...
-   VITE_RUSTYBAR_RELEASE="${RUSTYBAR_RELEASE}"
+   VITE_MOTHTRAP_URL="${MOTHTRAP_URL}"
+   VITE_MOTHTRAP_BROWSER_KEY=mtp_...
+   VITE_MOTHTRAP_RELEASE="${MOTHTRAP_RELEASE}"
    ```
 
 3. In `resources/js/app.js` (or `app.ts`), install the plugin in `setup` of `createInertiaApp`:
 
    ```js
-   import { createRustybar } from '@rustybar/vue'
-   import { instrumentInertia } from '@rustybar/vue/inertia'
+   import { createMothtrap } from '@mothtrap/vue'
+   import { instrumentInertia } from '@mothtrap/vue/inertia'
    import { router } from '@inertiajs/vue3'
 
    // in setup({ el, App, props, plugin }):
    const app = createApp({ render: () => h(App, props) }).use(plugin)
-   app.use(createRustybar({
-     url: import.meta.env.VITE_RUSTYBAR_URL,
-     key: import.meta.env.VITE_RUSTYBAR_BROWSER_KEY,
+   app.use(createMothtrap({
+     url: import.meta.env.VITE_MOTHTRAP_URL,
+     key: import.meta.env.VITE_MOTHTRAP_BROWSER_KEY,
      environment: import.meta.env.MODE,
-     release: import.meta.env.VITE_RUSTYBAR_RELEASE,
+     release: import.meta.env.VITE_MOTHTRAP_RELEASE,
    }))
    instrumentInertia(router, {
      user: (page) => (page.props.auth?.user ? { id: page.props.auth.user.id } : null),
@@ -119,7 +123,7 @@ Exceptions need no step. The package registers itself with the exception handler
 
 The SSR entry (`resources/js/ssr.js`) needs no change. On the SSR server, the plugin installs nothing.
 
-CAUTION: Never put the server key (`rbs_...`) in a `VITE_` variable. Vite copies each `VITE_` variable into the public bundle. The server refuses a server key from a browser page.
+CAUTION: Never put the server key (`mts_...` or `rbs_...`) in a `VITE_` variable. Vite copies each `VITE_` variable into the public bundle. The server refuses a server key from a browser page.
 
 Each package README has all the options, the privacy defaults and the troubleshooting list.
 
@@ -135,16 +139,16 @@ All SDKs send little personal data by default:
 ## The repo
 
 ```
-rustybar-protocol/
+mothtrap-protocol/
 ├── protocol/   the protocol (PROTOCOL.md), the JSON Schema, the OpenAPI document, the Postman collection and server.lock
 ├── contract/   the reference server, the contract runner, the scenarios and the reference-client driver
 ├── scripts/    the schema check
 └── docs/       RELEASING.md: the protocol tags
 ```
 
-- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1. The owner approved it on 2026-12-16.
-- [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/rustybar-ingest.postman_collection.json`](protocol/rustybar-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
-- [`contract/README.md`](contract/README.md) describes the reference server, the 37 contract scenarios and the drivers.
+- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.1. The owner approved version 1 on 2026-12-16.
+- [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/mothtrap-ingest.postman_collection.json`](protocol/mothtrap-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
+- [`contract/README.md`](contract/README.md) describes the reference server, the 46 contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the checks.
 

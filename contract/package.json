@@ -1,8 +1,8 @@
 {
-  "name": "@rustybar/contract",
+  "name": "@mothtrap/contract",
   "private": true,
   "version": "0.1.0",
-  "description": "The reference ingest server and the contract suite of the rustybar ingest protocol v1.",
+  "description": "The reference ingest server and the contract suite of the Mothtrap ingest protocol v1.",
   "license": "MIT",
   "type": "module",
   "engines": {
