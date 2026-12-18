@@ -195,7 +195,7 @@ Rules:
 - `is_active`, `rate_limit_per_minute` and `last_used_at` keep their meaning.
 - The key cache (`src/ingest/keys.rs`) needs no change. It already finds a key by `public_key` and reads `kind` and `scope`.
 - The v0.4.0 data migration gives each project one `server` key and one `browser` key. `create_project` makes the same two keys for a new project.
-- A later migration adds a nullable column `allowed_origins` (a JSON list) for browser keys (PLAN.md, slice S12). Until then, a browser key accepts each origin.
+- The nullable column `allowed_origins` (a JSON list) limits a browser key to the origins of the app. Section 4, "Allowed origins", gives the rules. A server key cannot have the list. Mothtrap server v0.5.0 and older versions do not have the column, so each browser key of these servers accepts each origin.
 
 ### Key checks, in order
 
@@ -203,7 +203,7 @@ Rules:
 2. The failure limit of the client address (`FailureLimiter` of today). An address over the limit gets `429 too_many_failures`. The server reads no body.
 3. The key is present (`401 missing_key`) and has the correct form (`401 malformed_key`).
 4. The key exists, has `kind = rustybar` and is active (`403 invalid_key` or `403 key_disabled`). One text covers an unknown key, a rotated key and a key of another kind, as the Sentry route does today.
-5. The key scope fits the request: `403 key_in_query` or `403 server_key_in_browser`.
+5. The key scope fits the request: `403 key_in_query` or `403 server_key_in_browser`. A browser key with a list of allowed origins needs an `Origin` header with an allowed origin: `403 origin_not_allowed` (section 4).
 6. The spool has room for the project (`429 spool_full`). The server reads no body.
 
 Steps 2 to 6 run before the server reads the body. A refusal at step 3 or 4 adds one failure to the client address, as `refusal.rs` does today.
@@ -230,7 +230,7 @@ For `OPTIONS /api/ingest/v1/batch`, the server answers `204` with these headers:
 
 | Header | Value |
 |---|---|
-| `Access-Control-Allow-Origin` | `*`. When the browser key has `allowed_origins` (later), the matching origin. |
+| `Access-Control-Allow-Origin` | `*`. When the query has a browser key with a list of allowed origins, the allowed origin of the request (see "Allowed origins"). |
 | `Access-Control-Allow-Methods` | `POST, OPTIONS` |
 | `Access-Control-Allow-Headers` | `authorization, content-type, content-encoding, mothtrap-protocol, rustybar-protocol` |
 | `Access-Control-Max-Age` | `3600` |
@@ -243,6 +243,41 @@ Each `POST` answer has these headers:
 | `Access-Control-Expose-Headers` | `retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset, mothtrap-rate-limits, mothtrap-protocol, rustybar-rate-limits, rustybar-protocol, deprecation, sunset` |
 
 The server never sends `Access-Control-Allow-Credentials`. A browser SDK sends with `credentials: "omit"`.
+
+### Allowed origins
+
+A browser key is public, so each page can copy it. The owner of a project can limit a browser key to the origins of the app with the list `allowed_origins`. The code `origin_not_allowed` was in the error table of protocol 1.0, so the protocol version does not change. Mothtrap server v0.5.0 does not have the list. A later server version adds it.
+
+The rules of the list:
+
+- A null or empty list allows each origin. This is the default.
+- Each entry is an origin: `scheme://host` or `scheme://host:port`. An entry has no path, no query, no fragment and no trailing slash.
+- The scheme is `https`. The scheme `http` is valid only for the hosts `localhost` and `127.0.0.1`.
+- The server keeps each entry in lowercase and with no default port (`443` for `https`, `80` for `http`).
+- An entry can use `*.` in front of the host for the subdomains of a domain: `https://*.example.com`. The `*` matches exactly one DNS label.
+- After `*.`, a wildcard entry has at least two labels. Thus `*`, `https://*` and `https://*.com` are not valid. A wildcard entry uses `https`.
+- A list has at most 20 entries.
+- A server key cannot have a list.
+
+For example, the entry `https://*.example.com` matches `https://shop.example.com`. It does not match `https://example.com`, `https://a.b.example.com` or `http://shop.example.com`.
+
+The check of a `POST` with a browser key that has a list that is not empty:
+
+1. The request must have an `Origin` header. A request with no `Origin` gets `403 origin_not_allowed`. Thus a client that is not a browser must also send `Origin` with this key.
+2. The server compares the `Origin` value, in lowercase and with no default port, with each entry. The scheme, the host and the port must match. An origin that matches no entry gets `403 origin_not_allowed`.
+3. The answer to an allowed origin has `Access-Control-Allow-Origin` with the origin of the request, and `Vary: Origin`.
+4. The `403 origin_not_allowed` answer has `Access-Control-Allow-Origin: *`, as each other error answer. Thus a browser SDK can read the code, and does not see a network error.
+
+The check runs at step 5 of the key checks (section 3), before the server reads the body. It does not add a failure to the client address, because the key is valid.
+
+The check of a preflight:
+
+- When the query of the preflight has `key` with a browser key that has a list, the server checks the `Origin` header with the same rules. An allowed origin gets `204` with `Access-Control-Allow-Origin` set to that origin, and `Vary: Origin`. Each other origin gets `403 origin_not_allowed` with no `Access-Control-Allow-Origin`. Then the browser does not send the `POST`.
+- Each other preflight gets `Access-Control-Allow-Origin: *`. For example, a browser does not send `Authorization` in a preflight, so the server cannot know the key. The `POST` then gets the check.
+
+The default browser form (no preflight, see above) always lets the SDK read `origin_not_allowed`. When a request needs a preflight and the server refuses the origin, the browser blocks the request. Then the SDK sees a network error.
+
+A client that is not a browser can forge `Origin`. Thus the list is not a security barrier. It stops other sites that copy the key into their pages. The rate limits (section 7) stay the defense against floods.
 
 ---
 
@@ -372,7 +407,7 @@ Each error answer has this body:
 | `403` | `key_disabled` | `is_active` is false. | Turn off the client. Log one error. |
 | `403` | `key_in_query` | A server key in the query. | Turn off the client. Log one error. |
 | `403` | `server_key_in_browser` | A server key from a browser page. | Turn off the client. Log one error. |
-| `403` | `origin_not_allowed` | The origin is not in `allowed_origins` (later). | Turn off the client. Log one error. |
+| `403` | `origin_not_allowed` | The browser key has a list of allowed origins, and the request has no `Origin` header or an origin that is not in the list (section 4). | Turn off the client. Log one error. Do not retry. |
 | `404` | `unknown_version` | The path has a protocol version that the server does not know. A server older than v0.4.0 answers a plain `404`. | Turn off the client. Log "The Mothtrap server is older than v0.4.0". |
 | `405` | `method_not_allowed` | Not `POST` or `OPTIONS`. | Turn off the client. |
 | `408` | `body_timeout` | The body did not arrive in 30 seconds. | Retry (section 7). |

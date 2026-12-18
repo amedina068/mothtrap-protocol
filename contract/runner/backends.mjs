@@ -45,6 +45,7 @@ export class ReferenceBackend {
       disabledBrowser: TEST_KEYS.disabledBrowser,
       legacyServer: TEST_KEYS.legacyServer,
       legacyBrowser: TEST_KEYS.legacyBrowser,
+      originBrowser: TEST_KEYS.originBrowser,
     };
   }
 
@@ -88,6 +89,8 @@ export class RealServerBackend {
    * @param {string} [options.disabledBrowserKey] A disabled browser key.
    * @param {string} [options.legacyServerKey] An active server key with the old prefix rbs_.
    * @param {string} [options.legacyBrowserKey] An active browser key with the old prefix rbp_.
+   * @param {string} [options.originBrowserKey] An active browser key of the same project with the
+   *   allowed origins CONTRACT_ALLOWED_ORIGINS of server.mjs.
    * @param {number} [options.storeTimeoutMs] How long to wait for the worker to store the events.
    * @param {boolean} [options.projectPerScenario] Create a new project for each scenario run
    *   through POST /api/v1/projects, and use its keys. The token then needs projects:write.
@@ -104,6 +107,7 @@ export class RealServerBackend {
       options.disabledBrowserKey,
       options.legacyServerKey,
       options.legacyBrowserKey,
+      options.originBrowserKey,
     ].filter((value) => typeof value === "string" && value.length > 0);
   }
 
@@ -132,6 +136,9 @@ export class RealServerBackend {
     ) {
       return "The scenario needs active keys with the old prefixes rbs_ and rbp_. Set MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY and MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY.";
     }
+    if (scenario.needs?.includes("origin_key") && !this.options.originBrowserKey) {
+      return "The scenario needs a browser key with the allowed origins https://allowed.example and https://*.allowed.example. Set MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY. Mothtrap server v0.5.0 has no allowed origins.";
+    }
     return null;
   }
 
@@ -145,6 +152,7 @@ export class RealServerBackend {
       disabledBrowser: this.options.disabledBrowserKey ?? "",
       legacyServer: this.options.legacyServerKey ?? "",
       legacyBrowser: this.options.legacyBrowserKey ?? "",
+      originBrowser: this.options.originBrowserKey ?? "",
     };
     if (this.options.projectPerScenario) {
       const project = this.projects?.get(`${driver.name}/${scenario.name}`);

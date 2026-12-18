@@ -4,7 +4,7 @@ import zlib from "node:zlib";
 import { spawn } from "node:child_process";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
-import { CONTROL_HEADERS, createReferenceServer, TEST_KEYS } from "../server.mjs";
+import { CONTROL_HEADERS, createReferenceServer, originAllowed, TEST_KEYS } from "../server.mjs";
 import { fingerprintOf, javascriptModule, normalizeFunction } from "../grouping.mjs";
 
 const reference = createReferenceServer();
@@ -148,6 +148,67 @@ describe("the preflight", () => {
     );
     assert.equal(response.headers.get("access-control-max-age"), "3600");
     assert.equal(response.headers.get("access-control-allow-credentials"), null);
+  });
+});
+
+describe("allowed origins", () => {
+  const list = ["https://allowed.example", "https://*.allowed.example", "http://localhost:5173"];
+  const send = (origin, { key = TEST_KEYS.originBrowser } = {}) =>
+    post(batch([{ type: "event", id: uuid(1), data: event() }]), {
+      key: null,
+      query: `?key=${key}&protocol=1.1`,
+      headers: { "content-type": "text/plain;charset=UTF-8", ...(origin ? { origin } : {}) },
+    });
+  const preflight = (origin) =>
+    fetch(`${base}/api/ingest/v1/batch?key=${TEST_KEYS.originBrowser}`, { method: "OPTIONS", headers: { origin } });
+
+  test("the match rules", () => {
+    assert.equal(originAllowed("https://allowed.example", list), true);
+    assert.equal(originAllowed("HTTPS://Allowed.Example", list), true);
+    assert.equal(originAllowed("https://allowed.example:443", list), true);
+    assert.equal(originAllowed("https://shop.allowed.example", list), true);
+    assert.equal(originAllowed("http://localhost:5173", list), true);
+    assert.equal(originAllowed("https://a.b.allowed.example", list), false);
+    assert.equal(originAllowed("https://allowed.example:8443", list), false);
+    assert.equal(originAllowed("http://allowed.example", list), false);
+    assert.equal(originAllowed("https://notallowed.example", list), false);
+    assert.equal(originAllowed("http://localhost", list), false);
+    assert.equal(originAllowed("null", list), false);
+  });
+
+  test("an allowed origin gets 202 and its own origin in the CORS header", async () => {
+    const response = await send("https://shop.allowed.example");
+    assert.equal(response.status, 202);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://shop.allowed.example");
+    assert.equal(response.headers.get("vary"), "Origin");
+  });
+
+  test("another origin and a missing Origin get 403 origin_not_allowed with the * CORS header", async () => {
+    for (const origin of ["https://other.example", null]) {
+      const response = await send(origin);
+      assert.equal(response.status, 403);
+      assert.equal((await response.json()).error.code, "origin_not_allowed");
+      assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    }
+    assert.equal((await control("events")).length, 0);
+  });
+
+  test("a browser key with no list accepts each origin", async () => {
+    const response = await send("https://other.example", { key: TEST_KEYS.browser });
+    assert.equal(response.status, 202);
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  });
+
+  test("the preflight with the key in the query echoes only an allowed origin", async () => {
+    const allowed = await preflight("https://allowed.example");
+    assert.equal(allowed.status, 204);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://allowed.example");
+    assert.equal(allowed.headers.get("vary"), "Origin");
+
+    const refused = await preflight("https://other.example");
+    assert.equal(refused.status, 403);
+    assert.equal(refused.headers.get("access-control-allow-origin"), null);
+    assert.equal((await refused.json()).error.code, "origin_not_allowed");
   });
 });
 

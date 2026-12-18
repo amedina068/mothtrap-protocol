@@ -37,7 +37,46 @@ export const TEST_KEYS = Object.freeze({
   disabledBrowser: "mtp_dddddddddddddddddddddddddddddddd",
   legacyServer: "rbs_0123456789abcdef0123456789abcdef",
   legacyBrowser: "rbp_fedcba9876543210fedcba9876543210",
+  originBrowser: "mtp_a11a11a11a11a11a11a11a11a11a11a1",
 });
+
+/**
+ * The list of allowed origins of the key originBrowser (PROTOCOL.md, section
+ * 4, "Allowed origins"). A real server needs a browser key with this list for
+ * the scenario server_allowed_origins.
+ */
+export const CONTRACT_ALLOWED_ORIGINS = Object.freeze(["https://allowed.example", "https://*.allowed.example"]);
+
+const ORIGIN_FORM = /^(https?):\/\/([a-z0-9.-]+)(?::(\d{1,5}))?$/;
+const DEFAULT_PORTS = { https: "443", http: "80" };
+
+/** The parts of an origin in lowercase and with no default port, or null. */
+function originParts(value) {
+  const match = ORIGIN_FORM.exec(String(value).trim().toLowerCase());
+  if (!match) return null;
+  const [, scheme, host, port] = match;
+  return { scheme, host, port: port === undefined || port === DEFAULT_PORTS[scheme] ? "" : port };
+}
+
+/**
+ * True when the origin matches an entry of the list. A wildcard entry
+ * "https://*.example.com" matches exactly one DNS label in front of the
+ * domain.
+ */
+export function originAllowed(origin, list) {
+  const request = originParts(origin);
+  if (!request) return false;
+  return list.some((entry) => {
+    const wildcard = entry.includes("://*.");
+    const allowed = originParts(entry.replace("://*.", "://"));
+    if (!allowed || allowed.scheme !== request.scheme || allowed.port !== request.port) return false;
+    if (!wildcard) return allowed.host === request.host;
+    const suffix = `.${allowed.host}`;
+    if (!request.host.endsWith(suffix)) return false;
+    const label = request.host.slice(0, -suffix.length);
+    return label.length > 0 && !label.includes(".");
+  });
+}
 
 const KEY_FORM = /^(mt|rb)[sp]_[0-9a-f]{32}$/;
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -75,6 +114,8 @@ const MESSAGES = {
   key_in_query: "A server key cannot go in the query string. Send it in the Authorization header.",
   server_key_in_browser:
     "A server key cannot send from a browser page. Use the browser key in the front end.",
+  origin_not_allowed:
+    "The origin of the page is not in the list of allowed origins of this browser key. Add the origin on the Keys page.",
   spool_full: "The server cannot accept more items for this project now.",
   unsupported_media_type: "The Content-Type must be application/json or text/plain.",
   unsupported_encoding: "The Content-Encoding is not known, or the body does not decode.",
@@ -156,6 +197,12 @@ function defaultConfig() {
       { key: TEST_KEYS.disabledBrowser, scope: "browser", active: false },
       { key: TEST_KEYS.legacyServer, scope: "server", active: true },
       { key: TEST_KEYS.legacyBrowser, scope: "browser", active: true },
+      {
+        key: TEST_KEYS.originBrowser,
+        scope: "browser",
+        active: true,
+        allowedOrigins: [...CONTRACT_ALLOWED_ORIGINS],
+      },
     ],
   };
 }
@@ -305,6 +352,13 @@ export function createReferenceServer(options = {}) {
     return state.config.keys.find((record) => record.key === key);
   }
 
+  /** The record of an active browser key with a list of allowed origins, or null. */
+  function limitedBrowserKey(key) {
+    const record = key ? keyRecord(key) : undefined;
+    if (!record?.active || record.scope !== "browser" || !(record.allowedOrigins?.length > 0)) return null;
+    return record;
+  }
+
   function bucketFor(record, now) {
     const limit = record.rateLimitPerMinute ?? state.config.rateLimitPerMinute;
     let bucket = state.buckets.get(record.key);
@@ -414,9 +468,33 @@ export function createReferenceServer(options = {}) {
 
     if (req.method === "OPTIONS") {
       entry.preflight = true;
+      // A browser key in the query with a list: only an allowed origin gets
+      // the CORS headers (PROTOCOL.md, section 4, "Allowed origins").
+      const listed = limitedBrowserKey(url.searchParams.get("key"));
+      let allowOrigin = "*";
+      if (listed) {
+        const origin = req.headers.origin;
+        if (!origin || !originAllowed(origin, listed.allowedOrigins)) {
+          const body = {
+            error: {
+              code: "origin_not_allowed",
+              message: MESSAGES.origin_not_allowed,
+              docs: `${state.config.docsUrl}#origin_not_allowed`,
+            },
+          };
+          entry.status = 403;
+          entry.response = body;
+          entry.response_headers = { "content-type": "application/json" };
+          res.writeHead(403, entry.response_headers);
+          res.end(JSON.stringify(body));
+          return;
+        }
+        allowOrigin = origin;
+      }
       entry.status = 204;
       entry.response_headers = {
-        "access-control-allow-origin": "*",
+        "access-control-allow-origin": allowOrigin,
+        ...(allowOrigin === "*" ? {} : { vary: "Origin" }),
         "access-control-allow-methods": "POST, OPTIONS",
         "access-control-allow-headers": [
           "authorization",
@@ -500,6 +578,13 @@ export function createReferenceServer(options = {}) {
     }
     if (record.scope === "server" && req.headers.origin) return fail(403, "server_key_in_browser");
     if (record.scope === "server" && !bearer) return fail(403, "key_in_query");
+    if (record.scope === "browser" && record.allowedOrigins?.length > 0) {
+      const origin = req.headers.origin;
+      // The refusal keeps "*", so that a browser SDK can read the code.
+      if (!origin || !originAllowed(origin, record.allowedOrigins)) return fail(403, "origin_not_allowed");
+      cors["access-control-allow-origin"] = origin;
+      cors.vary = "Origin";
+    }
 
     // Step 6: the spool.
     if (state.config.spoolFull) {
