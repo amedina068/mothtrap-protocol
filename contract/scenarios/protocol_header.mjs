@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-
-const VERSION = /^1\.(\d+)$/;
-
-function assertVersion(value, what) {
-  const match = VERSION.exec(value ?? "");
-  assert.ok(match && Number(match[1]) >= 1, `${what} is ${value}, expected 1.1 or later`);
-}
+import { assertProtocolVersion } from "../runner/probes.mjs";
 
 export default {
   name: "protocol_header",
@@ -16,10 +10,10 @@ export default {
     for (const post of ctx.posts) {
       assert.equal(post.headers["rustybar-protocol"], undefined, "the SDK sends the old header name");
       if (post.headers["mothtrap-protocol"] !== undefined) {
-        assertVersion(post.headers["mothtrap-protocol"], "Mothtrap-Protocol");
+        assertProtocolVersion(post.headers["mothtrap-protocol"], "Mothtrap-Protocol");
       } else {
         assert.equal(post.key_source, "query", "a request with no Mothtrap-Protocol must be a browser request with the key in the query");
-        assertVersion(post.query.protocol, "the query parameter protocol");
+        assertProtocolVersion(post.query.protocol, "the query parameter protocol");
       }
       assert.match(post.batch?.sdk?.name ?? "", /^mothtrap\./, "sdk.name");
     }

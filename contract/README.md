@@ -207,7 +207,7 @@ The runner also gives each value under the old name `RUSTYBAR_*`, for example `R
 | `console_command` | Runs the failing command `contract:fail`. | One event with `contexts.command`. |
 | `log_no_double` | Reports an exception and logs it. | One event. |
 | `bridge_exception` | (The Mothtrap server only.) | Skipped on the reference server. |
-| `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query. |
+| `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query, `protocol=1.1` or later in the query. |
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
 | `browser_bundle_hash` | Throws the same error from `app-aaaa1111.js` and `app-bbbb2222.js`. | One issue. |
 | `server_key_in_browser` | Uses the server key in a page and throws 3 errors. Prints `sdk_errors`. | No request. The SDK sends nothing with a server key. `sdk_errors` = 1. |
