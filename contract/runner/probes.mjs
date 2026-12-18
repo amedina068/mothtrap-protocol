@@ -48,6 +48,16 @@ export function assertRateLimitHeaders(record) {
 }
 
 /**
+ * The value is a protocol version of 1.1 or later, for example "1.1". An SDK
+ * of protocol 1.1 sends this value in Mothtrap-Protocol or in the query
+ * parameter protocol.
+ */
+export function assertProtocolVersion(value, what) {
+  const match = /^1\.(\d+)$/.exec(value ?? "");
+  assert.ok(match && Number(match[1]) >= 1, `${what} is ${value}, expected 1.1 or later`);
+}
+
+/**
  * The answer has Mothtrap-Protocol with a version of 1.1 or later, and the
  * old name Rustybar-Protocol with the same value (PROTOCOL.md, "Changes in
  * 1.1"). Resolves the version.
@@ -55,8 +65,7 @@ export function assertRateLimitHeaders(record) {
 export function assertProtocolHeader(record) {
   const name = record.headers["x-contract-probe"];
   const version = header(record, "mothtrap-protocol");
-  const match = /^1\.(\d+)$/.exec(version ?? "");
-  assert.ok(match && Number(match[1]) >= 1, `${name}: Mothtrap-Protocol is ${version}, expected 1.1 or later`);
+  assertProtocolVersion(version, `${name}: Mothtrap-Protocol`);
   assert.equal(header(record, "rustybar-protocol"), version, `${name}: Rustybar-Protocol has the value of Mothtrap-Protocol`);
   return version;
 }
