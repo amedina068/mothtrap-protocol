@@ -4,7 +4,7 @@ This folder is the contract between the SDKs and the Mothtrap server.
 
 | File | Content |
 |---|---|
-| `PROTOCOL.md` | The ingest protocol, version 1.1. The owner approved version 1 on 2026-12-16. |
+| `PROTOCOL.md` | The ingest protocol, version 1.2. The owner approved version 1 on 2026-12-16. |
 | `ingest-v1.schema.json` | The JSON Schema (draft 2020-12) of a batch. Each SDK test validates the batches of the SDK against it. |
 | `server.lock` | The Mothtrap server tag that the schema copy comes from. |
 | `ingest-v1.openapi.yaml` | The endpoint `POST /api/ingest/v1/batch` in OpenAPI 3.1 form: the keys, the answers, the headers and each error code. Its request body refers to `ingest-v1.schema.json`. |
@@ -30,9 +30,12 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 
 1. It reads `server.lock`.
 2. If `server_tag` is `null`, it only makes sure that the schema is valid JSON with the expected `$id`.
-3. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
+3. If the schema title names a newer minor version than `protocol` of the lock, it also stops after the `$id` check. The pinned server has no copy of that version yet.
+4. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-`server_tag` is `v0.5.0`, the first released server with the schema of protocol 1.1. `image_digest` is the digest of its image. The last lock of protocol 1.0 was `v0.4.0`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
+`server_tag` is `v0.5.0`, the first released server with the schema of protocol 1.1. `image_digest` is the digest of its image. The last lock of protocol 1.0 was `v0.4.0`.
+
+Protocol 1.2 changes the schema before a server release has it. When the schema title has a newer minor version than `protocol` in `server.lock`, the script only checks the `$id`. Server v0.6.0 is the first release with the schema of protocol 1.2. After its release, set `protocol` to `1.2` and `server_tag` to `v0.6.0`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 
 ## The OpenAPI document and the Postman collection
 

@@ -12,10 +12,10 @@ The SDK repos have their own release steps:
 
 The tags are `protocol-vX.Y.Z`:
 
-- `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.1`.
+- `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.2`.
 - `Z` goes up for a change that does not change the protocol: a new scenario, a fix in the reference server, or a new runner option.
 
-The first tag is `protocol-v1.0.0`. The first tag of protocol 1.1 is `protocol-v1.1.0`. It changes the names from rustybar to Mothtrap.
+The first tag is `protocol-v1.0.0`. The first tag of protocol 1.1 is `protocol-v1.1.0`. It changes the names from rustybar to Mothtrap. The first tag of protocol 1.2 will be `protocol-v1.2.0`. It adds the `deploy` item.
 
 ## Make a tag
 
@@ -36,6 +36,8 @@ Do not move or delete a tag after an SDK repo pins it.
 `protocol/ingest-v1.schema.json` is a copy of `docs/ingest-v1.schema.json` of the server. When a server release ships the schema of the protocol version, set `server_tag` in `protocol/server.lock`. Then `scripts/check-schema.mjs` compares the two copies on each pull request. If `server_tag` is `null`, the script only checks the `$id`.
 
 Protocol 1.1 changed the schema. Server v0.5.0 is the first release with the schema of 1.1, so `server_tag` is `v0.5.0`.
+
+Protocol 1.2 changed the schema again. Until server v0.6.0 is released, the lock stays on `v0.5.0` with `protocol` `1.1`, and `scripts/check-schema.mjs` checks only the `$id`. At the release of v0.6.0, set `protocol` to `1.2`, `server_tag` to `v0.6.0` and `image_digest` to the digest of its image.
 
 ## Before SDK 1.0.0
 

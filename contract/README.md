@@ -89,14 +89,16 @@ It obeys `PROTOCOL.md`:
 - The allowed origins of section 4: a browser key with a list refuses a request with no `Origin` or with another origin (`403 origin_not_allowed`). An allowed origin gets its own origin in `Access-Control-Allow-Origin`, also in the preflight.
 - The body rules: `Content-Type`, `Content-Encoding` (`gzip`, `zstd`, `deflate`, `br`), the 20 MiB limit before and after the decode, `invalid_json`, `invalid_batch`, `too_many_items`. The server reads the body only after the key checks. Thus the record of a refused key has no `raw_bytes`.
 - The item results of section 6: `invalid_item`, `unsupported_item_type`, `item_type_not_allowed`, `item_too_large`, `rate_limited`. A batch with no accepted item gets `422 no_item_accepted`.
+- The item types `event` and `deploy` (protocol 1.2). A browser key gets `item_type_not_allowed` for a deploy. The server keeps the deploys apart from the events.
 - The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Mothtrap-Rate-Limits`.
 - The names of protocol 1.0 ("Changes in 1.1"): the key prefixes `rbs_` and `rbp_`, and the request header `Rustybar-Protocol`. Each answer has `Mothtrap-Protocol` and `Rustybar-Protocol`, and each rate-limit entry is in `Mothtrap-Rate-Limits` and in `Rustybar-Rate-Limits`.
-- Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event.
+- Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event or one deploy.
+- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.2.
 
 It is stricter than the Mothtrap server in one way. In the strict mode (the default), it validates each batch against `protocol/ingest-v1.schema.json`:
 
 - A batch that does not match at the top level gets `400 invalid_batch`.
-- An event that does not match gets the item result `invalid_item`, with the schema path.
+- An event or a deploy that does not match gets the item result `invalid_item`, with the schema path.
 - An item with no `id` gets `invalid_item`.
 
 Thus an SDK bug fails a test at once.
@@ -115,9 +117,10 @@ The control API is for test tools only. A web page cannot call it:
 |---|---|
 | `GET /__control/requests` | Each request to the ingest path: method, headers, query, status, the decoded batch, the answer. The server keeps the newest `maxRequests` records (default 1,000). |
 | `GET /__control/events` | Each accepted event, one for each id, with the count of duplicates. |
+| `GET /__control/deploys` | Each accepted deploy, one for each id, with the count of duplicates. |
 | `GET /__control/issues` | The groups of the grouping model, with `times_seen`. |
 | `POST /__control/reset` | Clears all state. |
-| `POST /__control/config` | Changes the config: `strict`, `rateLimitPerMinute`, `supportedTypes`, `spoolFull`, `maxBodyBytes`, `maxItemBytes`, `failureLimit`, `maxRequests`, `keys`, `headerNames`, `protocolVersion`. With `headerNames: ["rustybar"]` and `protocolVersion: "1.0"`, the server sends only the old header names, as a server older than v0.5.0 does. |
+| `POST /__control/config` | Changes the config: `strict`, `rateLimitPerMinute`, `supportedTypes` (default `["event", "deploy"]`), `spoolFull`, `maxBodyBytes`, `maxItemBytes`, `failureLimit`, `maxRequests`, `keys`, `headerNames`, `protocolVersion`. With `headerNames: ["rustybar"]` and `protocolVersion: "1.0"`, the server sends only the old header names, as a server older than v0.5.0 does. |
 | `POST /__control/faults` | Adds faults. Each fault applies to one `POST`, in order. |
 
 A fault is one of these objects:
@@ -231,9 +234,22 @@ The server scenarios test the server, not an SDK. Only the `reference-client` dr
 | `server_idempotency` | Sends the same batch two times. | Both items are `accepted` with the same id. The server keeps one event, and the issue counts it one time. |
 | `server_legacy_key` | Sends a batch with the old-prefix server key (`rbs_`) in the header, a batch with the old-prefix browser key (`rbp_`) in the query, and a batch with a key of the prefix `xxs_`. | The first two get `202`. The last one gets `401 malformed_key`. On the real server, the scenario needs the legacy keys (below). |
 | `server_allowed_origins` | Sends batches with the browser key that has allowed origins, in the query: from `https://allowed.example`, `https://shop.allowed.example`, `https://other.example`, `https://a.b.allowed.example` and `http://allowed.example`, and one with no `Origin`. Then sends a preflight from an allowed origin and one from another origin, with the key in the query. | The first two get `202`, with the origin of the request in `Access-Control-Allow-Origin` and `Origin` in `Vary`. The other four get `403 origin_not_allowed` with `Access-Control-Allow-Origin: *`. The allowed preflight gets `204` with the origin. The other preflight gets `403` with no `Access-Control-Allow-Origin`. On the real server, the scenario needs the origin key (below). |
+| `deploy_accepted` | Sends a deploy with a release, an environment, the start and end times, a name and a URL, with the server key. | `202`, the item is accepted, and the server keeps one deploy. On the real server, the stored deploy has the same release, environment, name and URL, and no commit. |
+| `deploy_with_commit` | Sends a deploy with a 40-character SHA and the repository `owner/name`. | `202`, the item is accepted. On the real server, the stored deploy has the same SHA and repository. |
+| `deploy_browser_key_refused` | Sends an event and a deploy in one batch, with the browser key in the query. | `202`. The event is accepted. The deploy gets `item_type_not_allowed` with the path `/items/1/type`. No deploy is stored. |
+| `deploy_duplicate_is_idempotent` | Sends the same deploy batch two times. | Both items are `accepted` with the same id. The server keeps one deploy. |
 | `server_legacy_header` | Sends a batch as a client of protocol 1.0: `Rustybar-Protocol: 1.0`, no `Mothtrap-Protocol`, the SDK name `rustybar.contract.reference` and an item of an unknown type. Then sends a preflight that asks for `rustybar-protocol`. | The batch gets `202` with `Mothtrap-Protocol` and `Rustybar-Protocol` of the same value, 1.1 or later. `Mothtrap-Rate-Limits` and `Rustybar-Rate-Limits` have the same `unsupported` entry. The preflight allows `mothtrap-protocol` and `rustybar-protocol`. |
 
 Each answer of the server scenarios must have `Mothtrap-Protocol` with a version of 1.1 or later, and `Rustybar-Protocol` with the same value.
+
+Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3c4d`, so that the deploys of older runs on a real server do not mix in.
+
+### Scenarios of a newer protocol
+
+A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of `protocol/server.lock`.
+
+- The reference backend has protocol 1.2.
+- The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
 
 ## The real-server backend
 
@@ -245,7 +261,7 @@ The runner reads the keys and the API token from environment variables. It never
 |---|---|
 | `MOTHTRAP_CONTRACT_SERVER_KEY` | An active server key (`mts_`). |
 | `MOTHTRAP_CONTRACT_BROWSER_KEY` | An active browser key (`mtp_`) of the same project. |
-| `MOTHTRAP_CONTRACT_API_TOKEN` | An API token with the ability `issues:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
+| `MOTHTRAP_CONTRACT_API_TOKEN` | An API token with the abilities `issues:read` and `releases:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
 | `MOTHTRAP_CONTRACT_DISABLED_SERVER_KEY`, `MOTHTRAP_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
 | `MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY`, `MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY` | Optional. Two active keys of the same project with the old prefixes `rbs_` and `rbp_`. Without them, `server_legacy_key` is skipped. |
 | `MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY` | Optional. An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. Without it, `server_allowed_origins` is skipped. Mothtrap server v0.5.0 has no allowed origins, so the suite skips the scenario against it. |
@@ -258,14 +274,16 @@ How the backend works:
 2. The proxy forwards each request to the server. It keeps a record of each request in the shape of the reference server: method, headers, query, the decoded batch, the schema errors, the status, the answer and its headers. The records hold no key.
 3. The proxy applies the faults of a scenario. A `status` or `html` fault answers with no call to the server. A `dropResponse` fault forwards the request, then closes the connection. A `delayMs` fault waits, then forwards the request.
 4. After the driver ends, the runner reads each accepted event through `GET /api/v1/projects/{project}/events/{event_id}`. The worker stores an event some time after the `202` answer, so the runner waits for it.
-5. The runner reads the issues of the events through `GET /api/v1/issues/{issue}`. `times_seen` counts only the events of the scenario. Thus a server that has older data gives the same result.
+5. The runner reads each accepted deploy: it finds the release in `GET /api/v1/projects/{project}/releases`, then the deploy in `GET /api/v1/projects/{project}/releases/{release}/deploys` by `client_id`. It also waits for the worker.
+6. The runner reads the issues of the events through `GET /api/v1/issues/{issue}`. `times_seen` counts only the events of the scenario. Thus a server that has older data gives the same result.
 
 The checks:
 
 - `ctx.events` has the event data that the client sent, for each item that the server accepted.
 - `ctx.issues` has the issues of the server, with `id`, `title`, `level` and `times_seen`.
 - `ctx.stored` has the answer of the API for each event.
-- Each scenario also gets the check that the server stored each accepted event. A scenario can add a `checkServer(ctx)` function for the stored values.
+- `ctx.deploys` has the deploy data that the client sent, for each deploy that the server accepted. `ctx.storedDeploys` has the stored rows of each deploy.
+- Each scenario also gets the check that the server stored each accepted event and each accepted deploy. A scenario can add a `checkServer(ctx)` function for the stored values.
 
 A real server has no control API. A scenario that changes the server config (`server` in the scenario file: the rate limit, the body limit or the item types) is skipped on the real server, with the reason.
 

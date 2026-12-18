@@ -5,12 +5,12 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This repo has the i
 This repo has:
 
 - the protocol (`protocol/PROTOCOL.md`) and the JSON Schema of a batch,
-- the reference ingest server, the contract runner and the 46 contract scenarios (`contract/`),
+- the reference ingest server, the contract runner and the 50 contract scenarios (`contract/`),
 - the `reference-client` driver, which sends hand-made batches with no SDK.
 
 The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
 
-Status: nothing is published to Packagist or npm yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules.
+Status: nothing is published to Packagist or npm yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2.
 
 ## The SDKs
 
@@ -146,9 +146,9 @@ mothtrap-protocol/
 └── docs/       RELEASING.md: the protocol tags
 ```
 
-- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.1. The owner approved version 1 on 2026-12-16.
+- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.2. The owner approved version 1 on 2026-12-16.
 - [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/mothtrap-ingest.postman_collection.json`](protocol/mothtrap-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
-- [`contract/README.md`](contract/README.md) describes the reference server, the 46 contract scenarios and the drivers.
+- [`contract/README.md`](contract/README.md) describes the reference server, the 50 contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the checks.
 

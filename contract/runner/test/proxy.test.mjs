@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { createReferenceServer, TEST_KEYS } from "../../server/server.mjs";
-import { acceptedEvents, RealServerBackend } from "../backends.mjs";
+import { acceptedDeploys, acceptedEvents, protocolSkip, RealServerBackend, serverProtocol } from "../backends.mjs";
 import { createRecordingProxy, redactKey } from "../proxy.mjs";
 
 const upstream = createReferenceServer();
@@ -53,8 +53,8 @@ test("forwards a batch and records the request and the answer", async () => {
   assert.equal(record.batch.items[0].id, id(1));
   assert.ok(record.decoded_bytes > record.raw_bytes);
   assert.equal(record.response.items[0].status, "accepted");
-  assert.equal(record.response_headers["mothtrap-protocol"], "1.1");
-  assert.equal(record.response_headers["rustybar-protocol"], "1.1");
+  assert.equal(record.response_headers["mothtrap-protocol"], "1.2");
+  assert.equal(record.response_headers["rustybar-protocol"], "1.2");
   assert.equal(record.key_source, "header");
 });
 
@@ -141,4 +141,49 @@ test("the real-server backend skips a scenario that changes the server config", 
     backend.redact(`token rbt_contract_token_value and key ${TEST_KEYS.server}`),
     "token [redacted] and key [redacted]",
   );
+});
+
+test("acceptedDeploys keeps the accepted deploy items, one for each id", () => {
+  const record = (items, statuses) => ({
+    method: "POST",
+    at: "2026-12-17T10:00:00.000Z",
+    batch: { sdk: { name: "x" }, items },
+    response: { project_id: 4, items: items.map((item, n) => ({ id: item.id, status: statuses[n] })) },
+  });
+  const deploy = { type: "deploy", id: id(10), data: { release: "r1", environment: "production" } };
+  const event = { type: "event", id: id(11), data: {} };
+  const deploys = acceptedDeploys([
+    record([event, deploy], ["accepted", "accepted"]),
+    record([deploy], ["accepted"]),
+    record([{ ...deploy, id: id(12) }], ["rejected"]),
+  ]);
+  assert.equal(deploys.length, 1);
+  assert.equal(deploys[0].id, id(10));
+  assert.equal(deploys[0].data.release, "r1");
+  assert.equal(deploys[0].duplicates, 1);
+  assert.equal(deploys[0].project_id, 4);
+});
+
+test("a scenario of a newer protocol is skipped on an older server", () => {
+  assert.equal(protocolSkip({}, "1.1"), null);
+  assert.equal(protocolSkip({ protocol: "1.2" }, "1.2"), null);
+  assert.equal(protocolSkip({ protocol: "1.2" }, "1.10"), null);
+  assert.match(protocolSkip({ protocol: "1.2" }, "1.1"), /protocol 1\.1\. The scenario needs protocol 1\.2/);
+  assert.match(protocolSkip({ protocol: "1.2" }, null), /does not send its protocol version/);
+});
+
+test("serverProtocol reads the protocol version of the server, also from an old server", async () => {
+  assert.equal(await serverProtocol(base), "1.2");
+  const old = createReferenceServer();
+  const url = await old.listen();
+  try {
+    await fetch(`${url}/__control/config`, {
+      method: "POST",
+      headers: { "mothtrap-control": "1" },
+      body: JSON.stringify({ headerNames: ["rustybar"], protocolVersion: "1.0" }),
+    });
+    assert.equal(await serverProtocol(url), "1.0");
+  } finally {
+    await old.close();
+  }
 });

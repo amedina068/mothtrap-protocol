@@ -6,15 +6,28 @@ export class Context {
   static async load(base, extra) {
     const get = async (path) =>
       (await fetch(`${base}/__control/${path}`, { headers: CONTROL_HEADERS })).json();
-    const [requests, events, issues] = await Promise.all([
+    const [requests, events, issues, deploys] = await Promise.all([
       get("requests"),
       get("events"),
       get("issues"),
+      get("deploys"),
     ]);
-    return new Context({ requests, events, issues, ...extra });
+    return new Context({ requests, events, issues, deploys, ...extra });
   }
 
-  constructor({ requests, events, issues, driver, output, release, environment, backend = "reference", stored = [] }) {
+  constructor({
+    requests,
+    events,
+    issues,
+    driver,
+    output,
+    release,
+    environment,
+    backend = "reference",
+    stored = [],
+    deploys = [],
+    storedDeploys = [],
+  }) {
     /** "reference" or "real". */
     this.backend = backend;
     /**
@@ -32,6 +45,17 @@ export class Context {
     this.events = events;
     /** The groups of the reference grouping model. */
     this.issues = issues;
+    /**
+     * The accepted deploys, one for each id: `id`, `data`, `duplicates`
+     * (protocol 1.2).
+     */
+    this.deploys = deploys;
+    /**
+     * The real-server backend only: for each entry of `deploys`, the rows of
+     * GET /api/v1/projects/{project}/releases/{release}/deploys with the id of
+     * the deploy in `client_id`.
+     */
+    this.storedDeploys = storedDeploys;
     this.driver = driver;
     /** The last JSON line that the driver printed. */
     this.output = output;
