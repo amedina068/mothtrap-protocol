@@ -248,6 +248,36 @@ Object.assign(scenarios, {
     });
     return 0;
   },
+  server_allowed_origins: async () => {
+    const url = `${BATCH_URL}?key=${env.MOTHTRAP_ORIGIN_BROWSER_KEY}&protocol=1.1`;
+    const text = { "content-type": "text/plain;charset=UTF-8" };
+    for (const [name, origin] of [
+      ["allowed_origin", "https://allowed.example"],
+      ["allowed_subdomain", "https://shop.allowed.example"],
+      ["other_origin", "https://other.example"],
+      ["deep_subdomain", "https://a.b.allowed.example"],
+      ["http_scheme", "http://allowed.example"],
+    ]) {
+      await probe(name, { url, headers: { ...text, origin }, body: oneEvent(name) });
+    }
+    await probe("no_origin", { url, headers: text, body: oneEvent("no_origin") });
+    for (const [name, origin] of [
+      ["preflight_allowed", "https://allowed.example"],
+      ["preflight_other_origin", "https://other.example"],
+    ]) {
+      await probe(name, {
+        url,
+        method: "OPTIONS",
+        protocolHeader: false,
+        headers: {
+          origin,
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "content-encoding",
+        },
+      });
+    }
+    return 0;
+  },
   server_idempotency: async () => {
     const body = oneEvent("idempotency");
     const headers = bearer(env.MOTHTRAP_SERVER_KEY);

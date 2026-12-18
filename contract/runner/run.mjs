@@ -166,6 +166,7 @@ function chooseBackend() {
     "DISABLED_BROWSER_KEY",
     "LEGACY_SERVER_KEY",
     "LEGACY_BROWSER_KEY",
+    "ORIGIN_BROWSER_KEY",
   ];
   const found = Object.fromEntries(names.map((name) => [name, contractEnv(name)]));
   const missing = required.filter((name) => !found[name]).map((name) => `MOTHTRAP_CONTRACT_${name}`);
@@ -182,6 +183,7 @@ function chooseBackend() {
     disabledBrowserKey: found.DISABLED_BROWSER_KEY,
     legacyServerKey: found.LEGACY_SERVER_KEY,
     legacyBrowserKey: found.LEGACY_BROWSER_KEY,
+    originBrowserKey: found.ORIGIN_BROWSER_KEY,
     storeTimeoutMs: Number(values["store-timeout"]) * 1000,
     projectPerScenario: perScenario,
   });
@@ -293,6 +295,7 @@ async function main() {
           DISABLED_BROWSER_KEY: keys.disabledBrowser,
           LEGACY_SERVER_KEY: keys.legacyServer,
           LEGACY_BROWSER_KEY: keys.legacyBrowser,
+          ORIGIN_BROWSER_KEY: keys.originBrowser,
           RELEASE,
           ENVIRONMENT,
           SCENARIO: scenario.name,

@@ -74,8 +74,11 @@ The server knows these keys:
 | `mtp_dddddddddddddddddddddddddddddddd` | browser | no |
 | `rbs_0123456789abcdef0123456789abcdef` | server, old prefix | yes |
 | `rbp_fedcba9876543210fedcba9876543210` | browser, old prefix | yes |
+| `mtp_a11a11a11a11a11a11a11a11a11a11a1` | browser, with allowed origins | yes |
 
-The last two keys have the prefixes of protocol 1.0. The server accepts them, as a server of protocol 1.1 does until v1.0.0.
+The keys `rbs_` and `rbp_` have the prefixes of protocol 1.0. The server accepts them, as a server of protocol 1.1 does until v1.0.0.
+
+The last key has the allowed origins `https://allowed.example` and `https://*.allowed.example` (`CONTRACT_ALLOWED_ORIGINS` in `server.mjs`).
 
 ## What the reference server does
 
@@ -83,6 +86,7 @@ It obeys `PROTOCOL.md`:
 
 - The key checks of section 3, in order: the failure limit of the client address, `missing_key`, `malformed_key`, `invalid_key`, `key_disabled`, `server_key_in_browser`, `key_in_query`, `spool_full`.
 - The CORS answers of section 4. The preflight gets `204`.
+- The allowed origins of section 4: a browser key with a list refuses a request with no `Origin` or with another origin (`403 origin_not_allowed`). An allowed origin gets its own origin in `Access-Control-Allow-Origin`, also in the preflight.
 - The body rules: `Content-Type`, `Content-Encoding` (`gzip`, `zstd`, `deflate`, `br`), the 20 MiB limit before and after the decode, `invalid_json`, `invalid_batch`, `too_many_items`. The server reads the body only after the key checks. Thus the record of a refused key has no `raw_bytes`.
 - The item results of section 6: `invalid_item`, `unsupported_item_type`, `item_type_not_allowed`, `item_too_large`, `rate_limited`. A batch with no accepted item gets `422 no_item_accepted`.
 - The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Mothtrap-Rate-Limits`.
@@ -164,6 +168,7 @@ The runner gives the command these environment variables:
 | `MOTHTRAP_SERVER_KEY`, `MOTHTRAP_BROWSER_KEY` | The active keys. |
 | `MOTHTRAP_DISABLED_SERVER_KEY`, `MOTHTRAP_DISABLED_BROWSER_KEY` | The disabled keys. |
 | `MOTHTRAP_LEGACY_SERVER_KEY`, `MOTHTRAP_LEGACY_BROWSER_KEY` | Active keys with the old prefixes `rbs_` and `rbp_`. They are empty on the real-server backend when the runner has no such keys. |
+| `MOTHTRAP_ORIGIN_BROWSER_KEY` | An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. It is empty on the real-server backend when the runner has no such key. |
 | `MOTHTRAP_DOWN_URL` | A URL with no server, for the "server is down" case. |
 | `MOTHTRAP_CONTROL_URL` | The base URL of the control API. Send the header `mothtrap-control: 1` with each request. It is empty on the real-server backend. |
 | `MOTHTRAP_RELEASE`, `MOTHTRAP_ENVIRONMENT` | `contract@1.2.3` and `contract`. |
@@ -225,6 +230,7 @@ The server scenarios test the server, not an SDK. Only the `reference-client` dr
 | `server_item_results` | Sends a batch with a valid event, an item with a bad id, an item of an unknown type and an item with data that is not an object. Then sends a batch with no valid item. | The first answer is `202` with one result for each item, in order, and a `Mothtrap-Rate-Limits` entry with the reason `unsupported`. `Rustybar-Rate-Limits` has the same value. The second answer is `422 no_item_accepted`. Both have the rate-limit headers. |
 | `server_idempotency` | Sends the same batch two times. | Both items are `accepted` with the same id. The server keeps one event, and the issue counts it one time. |
 | `server_legacy_key` | Sends a batch with the old-prefix server key (`rbs_`) in the header, a batch with the old-prefix browser key (`rbp_`) in the query, and a batch with a key of the prefix `xxs_`. | The first two get `202`. The last one gets `401 malformed_key`. On the real server, the scenario needs the legacy keys (below). |
+| `server_allowed_origins` | Sends batches with the browser key that has allowed origins, in the query: from `https://allowed.example`, `https://shop.allowed.example`, `https://other.example`, `https://a.b.allowed.example` and `http://allowed.example`, and one with no `Origin`. Then sends a preflight from an allowed origin and one from another origin, with the key in the query. | The first two get `202`, with the origin of the request in `Access-Control-Allow-Origin` and `Origin` in `Vary`. The other four get `403 origin_not_allowed` with `Access-Control-Allow-Origin: *`. The allowed preflight gets `204` with the origin. The other preflight gets `403` with no `Access-Control-Allow-Origin`. On the real server, the scenario needs the origin key (below). |
 | `server_legacy_header` | Sends a batch as a client of protocol 1.0: `Rustybar-Protocol: 1.0`, no `Mothtrap-Protocol`, the SDK name `rustybar.contract.reference` and an item of an unknown type. Then sends a preflight that asks for `rustybar-protocol`. | The batch gets `202` with `Mothtrap-Protocol` and `Rustybar-Protocol` of the same value, 1.1 or later. `Mothtrap-Rate-Limits` and `Rustybar-Rate-Limits` have the same `unsupported` entry. The preflight allows `mothtrap-protocol` and `rustybar-protocol`. |
 
 Each answer of the server scenarios must have `Mothtrap-Protocol` with a version of 1.1 or later, and `Rustybar-Protocol` with the same value.
@@ -242,6 +248,7 @@ The runner reads the keys and the API token from environment variables. It never
 | `MOTHTRAP_CONTRACT_API_TOKEN` | An API token with the ability `issues:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
 | `MOTHTRAP_CONTRACT_DISABLED_SERVER_KEY`, `MOTHTRAP_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
 | `MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY`, `MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY` | Optional. Two active keys of the same project with the old prefixes `rbs_` and `rbp_`. Without them, `server_legacy_key` is skipped. |
+| `MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY` | Optional. An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. Without it, `server_allowed_origins` is skipped. Mothtrap server v0.5.0 has no allowed origins, so the suite skips the scenario against it. |
 
 The runner also reads the old names `RUSTYBAR_CONTRACT_*` until server v1.0.0. If a `MOTHTRAP_CONTRACT_*` variable is not set, the runner reads the old name and prints a warning with the two names. It never prints a value.
 

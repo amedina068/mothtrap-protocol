@@ -20,6 +20,7 @@
     "unsupported_type_legacy_header",
     "protocol_header",
     "server_legacy_key",
-    "server_legacy_header"
+    "server_legacy_header",
+    "server_allowed_origins"
   ]
 }
