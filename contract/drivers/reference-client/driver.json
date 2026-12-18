@@ -21,6 +21,10 @@
     "protocol_header",
     "server_legacy_key",
     "server_legacy_header",
-    "server_allowed_origins"
+    "server_allowed_origins",
+    "deploy_accepted",
+    "deploy_with_commit",
+    "deploy_browser_key_refused",
+    "deploy_duplicate_is_idempotent"
   ]
 }

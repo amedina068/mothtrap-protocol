@@ -22,7 +22,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { fingerprintOf, titleOf } from "./grouping.mjs";
 
-export const PROTOCOL_VERSION = "1.1";
+export const PROTOCOL_VERSION = "1.2";
 export const MIB = 1024 * 1024;
 
 /**
@@ -141,26 +141,31 @@ function compileValidators() {
   return {
     batch: ajv.getSchema(schema.$id),
     event: ajv.compile({ $ref: `${schema.$id}#/$defs/event` }),
+    deploy: ajv.compile({ $ref: `${schema.$id}#/$defs/deploy` }),
   };
 }
 
 let sharedValidators;
 
+/** The item types that the schema describes. */
+const ITEM_VALIDATORS = ["event", "deploy"];
+
 /**
  * The schema errors of one batch: the errors of the batch shape and the
- * errors of each event item. An empty list means that the batch is valid.
+ * errors of each event item and each deploy item. An empty list means that the batch is valid.
  * The recording proxy of the real-server backend uses it, so that a check
  * can read the schema errors on both backends.
  */
 export function validateBatch(batch) {
   sharedValidators ??= compileValidators();
-  const { batch: checkBatch, event: checkEvent } = sharedValidators;
+  const { batch: checkBatch } = sharedValidators;
   checkBatch(batch);
   const errors = (checkBatch.errors ?? []).filter((error) => !error.instancePath.startsWith("/items/"));
   for (const [index, item] of (Array.isArray(batch?.items) ? batch.items : []).entries()) {
-    if (item?.type === "event" && isPlainObject(item.data) && !checkEvent(item.data)) {
+    const check = ITEM_VALIDATORS.includes(item?.type) ? sharedValidators[item.type] : null;
+    if (check && isPlainObject(item.data) && !check(item.data)) {
       errors.push(
-        ...checkEvent.errors.map((error) => ({ ...error, instancePath: `/items/${index}/data${error.instancePath}` })),
+        ...check.errors.map((error) => ({ ...error, instancePath: `/items/${index}/data${error.instancePath}` })),
       );
     }
   }
@@ -171,7 +176,7 @@ function defaultConfig() {
   return {
     strict: true,
     rateLimitPerMinute: 1000,
-    supportedTypes: ["event"],
+    supportedTypes: ["event", "deploy"],
     spoolFull: false,
     maxBodyBytes: 20 * MIB,
     maxItemBytes: MIB,
@@ -212,6 +217,7 @@ function newState() {
     config: defaultConfig(),
     requests: [],
     events: new Map(),
+    deploys: new Map(),
     issues: new Map(),
     faults: [],
     buckets: new Map(),
@@ -417,6 +423,25 @@ export function createReferenceServer(options = {}) {
     }
   }
 
+  /**
+   * Keeps one deploy for each id (PROTOCOL.md, section 8). A second deploy
+   * with the same id counts as a duplicate.
+   */
+  function storeDeploy(id, data, record) {
+    const existing = state.deploys.get(id);
+    if (existing) {
+      existing.duplicates += 1;
+      return;
+    }
+    state.deploys.set(id, {
+      id,
+      data,
+      scope: record.scope,
+      duplicates: 0,
+      received_at: new Date().toISOString(),
+    });
+  }
+
   /** Reads the body into the record. Returns false when it is over the limit. */
   async function readIngestBody(req, entry) {
     const raw = await readBody(req, state.config.maxBodyBytes);
@@ -454,11 +479,12 @@ export function createReferenceServer(options = {}) {
       });
       res.end(text);
     };
+    // Each answer has the protocol header (PROTOCOL.md, "Changes in 1.1").
     const fail = (status, code, headers = {}, message = MESSAGES[code]) =>
       send(
         status,
         { error: { code, message: message ?? code, docs: `${state.config.docsUrl}#${code}` } },
-        headers,
+        { ...protocolHeaders(names, { protocol: state.config.protocolVersion }), ...headers },
       );
 
     if (!BATCH_PATH.test(url.pathname)) {
@@ -693,12 +719,13 @@ export function createReferenceServer(options = {}) {
           `/items/${index}/data`,
         );
       }
-      if (state.config.strict && item.type === "event" && !validators.event(item.data)) {
-        const error = validators.event.errors[0];
-        entry.schema_errors = [...(entry.schema_errors ?? []), ...validators.event.errors];
+      const check = ITEM_VALIDATORS.includes(item.type) ? validators[item.type] : null;
+      if (state.config.strict && check && !check(item.data)) {
+        const error = check.errors[0];
+        entry.schema_errors = [...(entry.schema_errors ?? []), ...check.errors];
         return reject(
           "invalid_item",
-          `The event does not match the schema: ${error.instancePath || "/"} ${error.message}.`,
+          `The ${item.type} does not match the schema: ${error.instancePath || "/"} ${error.message}.`,
           `/items/${index}/data${error.instancePath}`,
         );
       }
@@ -709,7 +736,9 @@ export function createReferenceServer(options = {}) {
     const bucket = bucketFor(record, now);
     const given = bucket.take(candidates.length, now);
     candidates.forEach(({ item, result }, position) => {
-      if (position < given) {
+      if (position < given && item.type === "deploy") {
+        storeDeploy(result.id, item.data, record);
+      } else if (position < given) {
         storeEvent(result.id, item.data, batch.sdk ?? { name: "unknown" }, record);
       } else {
         result.status = "rejected";
@@ -797,6 +826,8 @@ export function createReferenceServer(options = {}) {
         );
       case "GET /__control/events":
         return reply(200, [...state.events.values()]);
+      case "GET /__control/deploys":
+        return reply(200, [...state.deploys.values()]);
       case "GET /__control/issues":
         return reply(200, [...state.issues.values()]);
       case "GET /__control/config":

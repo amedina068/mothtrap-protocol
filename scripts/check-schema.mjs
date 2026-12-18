@@ -23,6 +23,22 @@ if (lock.server_tag === null) {
   process.exit(0);
 }
 
+// A new minor version changes the schema before a server release has it. Until the lock moves
+// to that release, the pinned tag has the schema of the older version.
+const version = /protocol (\d+\.\d+)$/.exec(local.title ?? "")?.[1];
+if (!version) {
+  console.error(`The schema title "${local.title}" does not end with the protocol version.`);
+  process.exit(1);
+}
+const [major, minor] = version.split(".").map(Number);
+const [lockMajor, lockMinor] = String(lock.protocol).split(".").map(Number);
+if (major === lockMajor && minor > lockMinor) {
+  console.log(
+    `The schema is protocol ${version}. ${lock.server_tag} has protocol ${lock.protocol}, so no server copy of ${version} exists yet.`,
+  );
+  process.exit(0);
+}
+
 const raw = execFileSync(
   "gh",
   [

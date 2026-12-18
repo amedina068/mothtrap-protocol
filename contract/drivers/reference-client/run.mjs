@@ -1,6 +1,6 @@
 // A client with no SDK. It builds each batch by hand, as an SDK author does
 // after a first read of protocol/PROTOCOL.md.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
 const env = process.env;
@@ -90,10 +90,13 @@ const scenarios = {
 // x-contract-probe, so that a check can find the record of each probe.
 const BATCH_URL = `${env.MOTHTRAP_URL}/api/ingest/v1/batch`;
 
-function probe(name, { url = BATCH_URL, method = "POST", headers = {}, body, protocolHeader = true } = {}) {
+function probe(
+  name,
+  { url = BATCH_URL, method = "POST", headers = {}, body, protocolHeader = true, protocolVersion = "1.1" } = {},
+) {
   return fetch(url, {
     method,
-    headers: { "x-contract-probe": name, ...(protocolHeader ? { "mothtrap-protocol": "1.1" } : {}), ...headers },
+    headers: { "x-contract-probe": name, ...(protocolHeader ? { "mothtrap-protocol": protocolVersion } : {}), ...headers },
     body,
   }).then((response) => response.status);
 }
@@ -107,6 +110,15 @@ const oneEvent = (name, id = randomUUID()) =>
     items: [{ type: "event", id, data: event({ message: { formatted: `Probe ${name}` } }) }],
   });
 const unknownKey = () => `mts_${randomUUID().replaceAll("-", "")}`;
+// One release for each run of a deploy scenario.
+const deployRelease = `contract-deploy@${randomUUID().slice(0, 8)}`;
+const deployItem = (fields = {}) => ({
+  type: "deploy",
+  id: randomUUID(),
+  data: { release: deployRelease, environment: env.MOTHTRAP_ENVIRONMENT, ...fields },
+});
+const deployBatch = (items) =>
+  json({ sent_at: new Date().toISOString(), sdk: { name: "mothtrap.contract.reference", version: "0.1.0" }, items });
 
 Object.assign(scenarios, {
   server_errors: async () => {
@@ -276,6 +288,52 @@ Object.assign(scenarios, {
         },
       });
     }
+    return 0;
+  },
+  // The deploy scenarios of protocol 1.2. Each run uses a new release, so that
+  // the deploys of older runs on a real server do not mix in.
+  deploy_accepted: async () => {
+    const started = new Date(Date.now() - 120_000).toISOString();
+    await probe("deploy", {
+      protocolVersion: "1.2",
+      headers: bearer(env.MOTHTRAP_SERVER_KEY),
+      body: deployBatch([
+        deployItem({
+          started_at: started,
+          finished_at: new Date().toISOString(),
+          name: "contract deploy",
+          url: "https://ci.example.com/deploys/1",
+        }),
+      ]),
+    });
+    return 0;
+  },
+  deploy_with_commit: async () => {
+    await probe("deploy_commit", {
+      protocolVersion: "1.2",
+      headers: bearer(env.MOTHTRAP_SERVER_KEY),
+      body: deployBatch([
+        deployItem({ commit: { sha: randomBytes(20).toString("hex"), repository: "mothtrap-contract/shop" } }),
+      ]),
+    });
+    return 0;
+  },
+  deploy_browser_key_refused: async () => {
+    const item = { type: "event", id: randomUUID(), data: event({ message: { formatted: "Probe browser_deploy" } }) };
+    await probe("browser_deploy", {
+      protocolVersion: "1.2",
+      url: `${BATCH_URL}?key=${env.MOTHTRAP_BROWSER_KEY}&protocol=1.2`,
+      headers: { "content-type": "text/plain;charset=UTF-8", origin: "https://app.example" },
+      body: deployBatch([item, deployItem()]),
+      protocolHeader: false,
+    });
+    return 0;
+  },
+  deploy_duplicate_is_idempotent: async () => {
+    const body = deployBatch([deployItem()]);
+    const headers = bearer(env.MOTHTRAP_SERVER_KEY);
+    await probe("deploy_first", { protocolVersion: "1.2", headers, body });
+    await probe("deploy_second", { protocolVersion: "1.2", headers, body });
     return 0;
   },
   server_idempotency: async () => {

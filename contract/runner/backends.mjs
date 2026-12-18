@@ -13,11 +13,46 @@
 // Both backends give the same Context to a scenario check.
 
 import assert from "node:assert/strict";
-import { CONTROL_HEADERS, createReferenceServer, TEST_KEYS } from "../server/server.mjs";
+import { CONTROL_HEADERS, createReferenceServer, PROTOCOL_VERSION, TEST_KEYS } from "../server/server.mjs";
 import { Context } from "./context.mjs";
 import { createRecordingProxy } from "./proxy.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The minor number of a protocol version, for example 2 for "1.2". */
+function minor(version) {
+  const match = /^1\.(\d+)$/.exec(version ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * The reason to skip a scenario of a newer protocol, or null. A scenario sets
+ * `protocol` to the oldest protocol version that it needs, for example
+ * "1.2" for a deploy item. A server of an older protocol answers
+ * unsupported_item_type for the new item, so the scenario cannot pass.
+ */
+export function protocolSkip(scenario, version) {
+  if (!scenario.protocol) return null;
+  if (minor(version) === null) {
+    return `The server does not send its protocol version. The scenario needs protocol ${scenario.protocol}.`;
+  }
+  if (minor(version) < minor(scenario.protocol)) {
+    return `The server has protocol ${version}. The scenario needs protocol ${scenario.protocol}.`;
+  }
+  return null;
+}
+
+/**
+ * The protocol version of the server at the base URL: the value of
+ * Mothtrap-Protocol, or of Rustybar-Protocol of a server older than v0.5.0.
+ * Each answer of the ingest path has the header. The probe is a GET, so it
+ * gets 405, it needs no key, and it does not count as a key failure.
+ */
+export async function serverProtocol(base) {
+  const response = await fetch(`${base}/api/ingest/v1/batch`, { method: "GET" });
+  await response.arrayBuffer();
+  return response.headers.get("mothtrap-protocol") ?? response.headers.get("rustybar-protocol");
+}
 
 export class ReferenceBackend {
   name = "reference";
@@ -30,7 +65,7 @@ export class ReferenceBackend {
 
   /** The reason to skip the scenario on this backend, or null. */
   skipReason(scenario) {
-    return scenario.requiresRealServer ?? null;
+    return scenario.requiresRealServer ?? protocolSkip(scenario, PROTOCOL_VERSION);
   }
 
   /** Resets the server for the scenario. Resolves the keys of the run. */
@@ -114,6 +149,7 @@ export class RealServerBackend {
   async start() {
     this.proxy = createRecordingProxy({ upstream: this.url });
     const base = await this.proxy.listen();
+    this.protocol = await serverProtocol(this.url);
     if (this.options.serverKey) await this.#waitForKey(this.options.serverKey);
     // A real server has no control API.
     return { url: base, controlUrl: "" };
@@ -139,7 +175,7 @@ export class RealServerBackend {
     if (scenario.needs?.includes("origin_key") && !this.options.originBrowserKey) {
       return "The scenario needs a browser key with the allowed origins https://allowed.example and https://*.allowed.example. Set MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY. Mothtrap server v0.5.0 has no allowed origins.";
     }
-    return null;
+    return protocolSkip(scenario, this.protocol);
   }
 
   async prepare(scenario, driver) {
@@ -246,7 +282,9 @@ export class RealServerBackend {
     const events = acceptedEvents(requests);
     const stored = await this.#readStored(events);
     const issues = await this.#issues(events, stored);
-    return new Context({ requests, events, issues, stored, backend: this.name, ...extra });
+    const deploys = acceptedDeploys(requests);
+    const storedDeploys = await this.#readStoredDeploys(deploys);
+    return new Context({ requests, events, issues, stored, deploys, storedDeploys, backend: this.name, ...extra });
   }
 
   close() {
@@ -263,6 +301,9 @@ export class RealServerBackend {
         continue;
       }
       if (response.status === 404) return null;
+      if (response.status === 403) {
+        throw new Error(`GET /api/v1${path} answered 403. The API token needs issues:read and releases:read.`);
+      }
       if (!response.ok) {
         const text = (await response.text()).slice(0, 300);
         throw new Error(`GET /api/v1${path} answered ${response.status}: ${text}`);
@@ -290,6 +331,37 @@ export class RealServerBackend {
       stored.push(found);
     }
     return stored;
+  }
+
+  /**
+   * Reads each accepted deploy through the REST API: the release of the
+   * deploy in GET /projects/{project}/releases, then the deploys of that
+   * release in GET /projects/{project}/releases/{release}/deploys. Each entry
+   * is the list of the stored rows with the id of the deploy. The token needs
+   * the ability releases:read. The worker stores a deploy some time after the
+   * 202 answer, so the read waits for it.
+   */
+  async #readStoredDeploys(deploys) {
+    const deadline = Date.now() + this.storeTimeoutMs;
+    const stored = [];
+    for (const deploy of deploys) {
+      let rows = [];
+      for (;;) {
+        rows = await this.#deployRows(deploy);
+        if (rows.length > 0 || Date.now() > deadline) break;
+        await sleep(200);
+      }
+      stored.push(rows);
+    }
+    return stored;
+  }
+
+  async #deployRows(deploy) {
+    const releases = await this.#get(`/projects/${deploy.project_id}/releases?per_page=100`);
+    const release = releases?.data?.find((row) => row.version === deploy.data.release);
+    if (!release) return [];
+    const body = await this.#get(`/projects/${deploy.project_id}/releases/${release.id}/deploys?per_page=100`);
+    return (body?.data ?? []).filter((row) => row.client_id === deploy.id);
   }
 
   /**
@@ -369,10 +441,47 @@ export function acceptedEvents(requests) {
 }
 
 /**
+ * The accepted deploy items of the records, one for each id, in the order of
+ * arrival (PROTOCOL.md, section 12).
+ */
+export function acceptedDeploys(requests) {
+  const deploys = new Map();
+  for (const request of requests) {
+    if (request.method !== "POST") continue;
+    const results = request.response?.items;
+    if (!Array.isArray(results)) continue;
+    results.forEach((result, index) => {
+      if (result?.status !== "accepted") return;
+      const item = request.batch?.items?.[index];
+      if (item?.type !== "deploy") return;
+      const existing = deploys.get(result.id);
+      if (existing) {
+        existing.duplicates += 1;
+        return;
+      }
+      deploys.set(result.id, {
+        id: result.id,
+        data: item.data,
+        project_id: request.response.project_id,
+        duplicates: 0,
+        received_at: request.at,
+      });
+    });
+  }
+  return [...deploys.values()];
+}
+
+/**
  * The check that each scenario gets on the real server: the server stored
- * each event that it accepted.
+ * each event and each deploy that it accepted.
  */
 export function assertStored(ctx) {
+  ctx.deploys.forEach((deploy, index) => {
+    assert.ok(
+      ctx.storedDeploys[index]?.length > 0,
+      `The server answered "accepted" for the deploy ${deploy.id}, but GET /api/v1 has no such deploy.`,
+    );
+  });
   ctx.events.forEach((event, index) => {
     const entry = ctx.stored[index];
     assert.ok(
