@@ -33,9 +33,9 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 3. If the schema title names a newer minor version than `protocol` of the lock, it also stops after the `$id` check. The pinned server has no copy of that version yet.
 4. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-`server_tag` is `v0.5.0`, the first released server with the schema of protocol 1.1. `image_digest` is the digest of its image. The last lock of protocol 1.0 was `v0.4.0`.
+`server_tag` is `v0.6.0`, the first released server with the schema of protocol 1.2. `image_digest` is the digest of its image. The last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
 
-Protocol 1.2 changes the schema before a server release has it. When the schema title has a newer minor version than `protocol` in `server.lock`, the script only checks the `$id`. Server v0.6.0 is the first release with the schema of protocol 1.2. After its release, set `protocol` to `1.2` and `server_tag` to `v0.6.0`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
+A later protocol version can change the schema before a server release has it. When the schema title has a newer minor version than `protocol` in `server.lock`, the script only checks the `$id`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 
 ## The OpenAPI document and the Postman collection
 
