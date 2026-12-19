@@ -20,14 +20,16 @@ The first tag is `protocol-v1.0.0`. The first tag of protocol 1.1 is `protocol-v
 ## Make a tag
 
 1. Make sure that `main` is green.
-2. Tag the commit on `main` and push the tag:
+2. Make sure that `CHANGELOG.md` has a section for the tag.
+3. Tag the commit on `main` and push the tag:
 
    ```sh
-   git tag protocol-v1.1.1
-   git push origin protocol-v1.1.1
+   git tag protocol-v1.2.0
+   git push origin protocol-v1.2.0
    ```
 
-3. In each SDK repo, open a pull request that sets the new tag in `.protocol-ref`. CI of that pull request runs the drivers against the new tag.
+4. Create a GitHub release for the tag, with the notes of its `CHANGELOG.md` section.
+5. In each SDK repo, open a pull request that sets the new tag in `.protocol-ref`. CI of that pull request runs the drivers against the new tag.
 
 Do not move or delete a tag after an SDK repo pins it.
 

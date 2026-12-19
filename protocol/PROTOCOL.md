@@ -256,7 +256,7 @@ The server never sends `Access-Control-Allow-Credentials`. A browser SDK sends w
 
 ### Allowed origins
 
-A browser key is public, so each page can copy it. The owner of a project can limit a browser key to the origins of the app with the list `allowed_origins`. The code `origin_not_allowed` was in the error table of protocol 1.0, so the protocol version does not change. Mothtrap server v0.5.0 does not have the list. A later server version adds it.
+A browser key is public, so each page can copy it. The owner of a project can limit a browser key to the origins of the app with the list `allowed_origins`. The code `origin_not_allowed` was in the error table of protocol 1.0, so the protocol version does not change. Mothtrap server v0.5.0 does not have the list. Server v0.6.0 adds it.
 
 The rules of the list:
 
