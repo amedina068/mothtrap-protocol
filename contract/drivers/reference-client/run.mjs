@@ -64,7 +64,40 @@ async function sendUntilBlocked() {
   return send([event({ message: { formatted: "Second" } })]);
 }
 
+/**
+ * A browser client with the key that has allowed origins, on a page with an
+ * origin that is not in the list. It sends three events, one batch each. On
+ * 403 origin_not_allowed, it turns itself off and logs one error
+ * (PROTOCOL.md, section 6). It prints the count of the logged errors.
+ */
+async function browserOriginNotAllowed() {
+  let off = false;
+  let sdkErrors = 0;
+  const url = `${env.MOTHTRAP_URL}/api/ingest/v1/batch?key=${env.MOTHTRAP_ORIGIN_BROWSER_KEY}&protocol=1.1`;
+  for (const n of [1, 2, 3]) {
+    if (off) continue;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "text/plain;charset=UTF-8", origin: "https://other.example" },
+      body: JSON.stringify({
+        sent_at: new Date().toISOString(),
+        sdk: { name: "mothtrap.contract.reference", version: "0.1.0" },
+        items: [
+          { type: "event", id: randomUUID(), data: event({ platform: "javascript", message: { formatted: `Origin ${n}` } }) },
+        ],
+      }),
+    });
+    const body = await response.json().catch(() => null);
+    if (response.status === 403 && body?.error?.code === "origin_not_allowed") {
+      off = true;
+      sdkErrors += 1;
+    }
+  }
+  return { sdk_errors: sdkErrors };
+}
+
 const scenarios = {
+  browser_origin_not_allowed: browserOriginNotAllowed,
   message_template: () =>
     send([event({ message: { formatted: "Order 42 failed", template: "Order {order} failed", params: [42] } })]),
   log_levels: () =>
@@ -345,5 +378,6 @@ Object.assign(scenarios, {
   },
 });
 
-const status = await scenarios[scenario]();
-console.log(JSON.stringify({ ok: true, status }));
+// A scenario returns the last status, or an object with more output fields.
+const result = await scenarios[scenario]();
+console.log(JSON.stringify({ ok: true, ...(typeof result === "object" ? result : { status: result }) }));

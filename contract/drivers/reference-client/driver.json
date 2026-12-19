@@ -22,6 +22,7 @@
     "server_legacy_key",
     "server_legacy_header",
     "server_allowed_origins",
+    "browser_origin_not_allowed",
     "deploy_accepted",
     "deploy_with_commit",
     "deploy_browser_key_refused",

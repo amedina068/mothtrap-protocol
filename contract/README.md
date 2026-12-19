@@ -219,6 +219,7 @@ The runner also gives each value under the old name `RUSTYBAR_*`, for example `R
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
 | `browser_bundle_hash` | Throws the same error from `app-aaaa1111.js` and `app-bbbb2222.js`. | One issue. |
 | `server_key_in_browser` | Uses the server key in a page and throws 3 errors. Prints `sdk_errors`. | No request. The SDK sends nothing with a server key. `sdk_errors` = 1. |
+| `browser_origin_not_allowed` | Uses the key `MOTHTRAP_ORIGIN_BROWSER_KEY` on a page with an origin that is not in its list. Sends 3 events, one flush for each. Prints `sdk_errors`. | One request, and it gets `403 origin_not_allowed`. No request after it. `sdk_errors` = 1. On the real server, the scenario needs the origin key (below). |
 | `vue_error_handler` | A component `CheckoutForm` throws. The app has its own `errorHandler`. Prints `previous_handler_called`. | The event has the component and the lifecycle. The old handler ran. |
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
 | `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. |
@@ -264,7 +265,7 @@ The runner reads the keys and the API token from environment variables. It never
 | `MOTHTRAP_CONTRACT_API_TOKEN` | An API token with the abilities `issues:read` and `releases:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
 | `MOTHTRAP_CONTRACT_DISABLED_SERVER_KEY`, `MOTHTRAP_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
 | `MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY`, `MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY` | Optional. Two active keys of the same project with the old prefixes `rbs_` and `rbp_`. Without them, `server_legacy_key` is skipped. |
-| `MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY` | Optional. An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. Without it, `server_allowed_origins` is skipped. Mothtrap server v0.5.0 has no allowed origins, so the suite skips the scenario against it. |
+| `MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY` | Optional. An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. Without it, `server_allowed_origins` and `browser_origin_not_allowed` are skipped. Mothtrap server v0.5.0 has no allowed origins, so the suite skips the two scenarios against it. |
 
 The runner also reads the old names `RUSTYBAR_CONTRACT_*` until server v1.0.0. If a `MOTHTRAP_CONTRACT_*` variable is not set, the runner reads the old name and prints a warning with the two names. It never prints a value.
 
