@@ -2,6 +2,12 @@
 
 This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the rules of the tags. Tags before `protocol-v1.2.0` have no entry here. `protocol/PROTOCOL.md`, "Changes in 1.1", gives the changes of protocol 1.1.
 
+## [Unreleased]
+
+### Changed
+
+- `protocol/server.lock` pins server `v0.6.0` with protocol `1.2` and the digest of the image `ghcr.io/amedina068/mothtrap:0.6.0`. `scripts/check-schema.mjs` now compares the schema with the copy of v0.6.0. The contract suite passes against that image, with the deploy scenarios and the origin scenarios.
+
 ## [1.2.0] - 2026-12-18
 
 Protocol 1.2. Mothtrap server v0.6.0 is the first server with protocol 1.2.

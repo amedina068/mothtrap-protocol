@@ -247,7 +247,7 @@ Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3
 
 ### Scenarios of a newer protocol
 
-A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of `protocol/server.lock`.
+A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of v0.5.0. The image of `protocol/server.lock` (v0.6.0) has protocol 1.2, so the deploy scenarios run against it.
 
 - The reference backend has protocol 1.2.
 - The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
@@ -265,7 +265,7 @@ The runner reads the keys and the API token from environment variables. It never
 | `MOTHTRAP_CONTRACT_API_TOKEN` | An API token with the abilities `issues:read` and `releases:read`. With `--project-per-scenario`, it also needs `projects:write`, and the two keys are optional. |
 | `MOTHTRAP_CONTRACT_DISABLED_SERVER_KEY`, `MOTHTRAP_CONTRACT_DISABLED_BROWSER_KEY` | Optional. Two keys with `is_active` false. Without them, the scenarios that need them are skipped. |
 | `MOTHTRAP_CONTRACT_LEGACY_SERVER_KEY`, `MOTHTRAP_CONTRACT_LEGACY_BROWSER_KEY` | Optional. Two active keys of the same project with the old prefixes `rbs_` and `rbp_`. Without them, `server_legacy_key` is skipped. |
-| `MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY` | Optional. An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. Without it, `server_allowed_origins` and `browser_origin_not_allowed` are skipped. Mothtrap server v0.5.0 has no allowed origins, so the suite skips the two scenarios against it. |
+| `MOTHTRAP_CONTRACT_ORIGIN_BROWSER_KEY` | Optional. An active browser key with the allowed origins `https://allowed.example` and `https://*.allowed.example`. Without it, `server_allowed_origins` and `browser_origin_not_allowed` are skipped. Mothtrap server v0.5.0 has no allowed origins, so the suite skips the two scenarios against it. Server v0.6.0 has them. Its script `scripts/contract-suite.sh --image` makes the key. |
 
 The runner also reads the old names `RUSTYBAR_CONTRACT_*` until server v1.0.0. If a `MOTHTRAP_CONTRACT_*` variable is not set, the runner reads the old name and prints a warning with the two names. It never prints a value.
 

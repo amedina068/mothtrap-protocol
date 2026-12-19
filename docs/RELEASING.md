@@ -39,12 +39,12 @@ Do not move or delete a tag after an SDK repo pins it.
 
 Protocol 1.1 changed the schema. Server v0.5.0 is the first release with the schema of 1.1, so `server_tag` is `v0.5.0`.
 
-Protocol 1.2 changed the schema again. Until server v0.6.0 is released, the lock stays on `v0.5.0` with `protocol` `1.1`, and `scripts/check-schema.mjs` checks only the `$id`. At the release of v0.6.0, set `protocol` to `1.2`, `server_tag` to `v0.6.0` and `image_digest` to the digest of its image.
+Protocol 1.2 changed the schema again. Server v0.6.0 is the first release with the schema of 1.2, so `protocol` is `1.2`, `server_tag` is `v0.6.0` and `image_digest` is the digest of its image.
 
 ## Before SDK 1.0.0
 
 `PLAN.md` gives the gates:
 
-- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The lock is the release `v0.5.0` (protocol 1.1). The last lock of protocol 1.0 was `v0.4.0`.
+- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The lock is the release `v0.6.0` (protocol 1.2). The last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
 - Two owner apps ran the SDKs in production for two weeks.
 - The README of each package has the support table.
