@@ -27,6 +27,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { assertStored, RealServerBackend, ReferenceBackend } from "./backends.mjs";
+import { checkDrivers, runsScenario } from "./selection.mjs";
 
 const contractDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -217,7 +218,6 @@ function loadKnownFailures() {
 
 async function main() {
   const scenarios = await loadScenarios();
-  const byName = new Map(scenarios.map((scenario) => [scenario.name, scenario]));
   let drivers = loadDrivers();
   if (values.driver) drivers = drivers.filter((driver) => values.driver.includes(driver.name));
   if (drivers.length === 0) {
@@ -225,13 +225,11 @@ async function main() {
     process.exit(2);
   }
 
-  for (const driver of drivers) {
-    for (const name of driver.scenarios) {
-      if (!byName.has(name)) {
-        console.error(`The driver ${driver.name} names the unknown scenario ${name}.`);
-        process.exit(2);
-      }
-    }
+  const { errors, warnings } = checkDrivers(drivers, scenarios);
+  for (const warning of warnings) console.error(warning);
+  if (errors.length > 0) {
+    for (const error of errors) console.error(error);
+    process.exit(2);
   }
 
   const backend = chooseBackend();
@@ -242,7 +240,7 @@ async function main() {
   const runs = drivers.flatMap((driver) =>
     scenarios
       .filter((scenario) => !values.scenario || values.scenario.includes(scenario.name))
-      .filter((scenario) => driver.scenarios.includes(scenario.name) && !backend.skipReason(scenario))
+      .filter((scenario) => runsScenario(driver, scenario) && !backend.skipReason(scenario))
       .map((scenario) => ({ driver: driver.name, scenario: scenario.name })),
   );
   await backend.plan?.(runs);
@@ -265,7 +263,7 @@ async function main() {
       if (values.scenario && !values.scenario.includes(scenario.name)) continue;
       const row = { driver: driver.name, scenario: scenario.name, status: "n/a", detail: "" };
       results.push(row);
-      if (!driver.scenarios.includes(scenario.name)) continue;
+      if (!runsScenario(driver, scenario)) continue;
       const skip = backend.skipReason(scenario);
       if (skip) {
         row.status = "skip";

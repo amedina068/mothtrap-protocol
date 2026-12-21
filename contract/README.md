@@ -153,11 +153,12 @@ The runner reads the drivers of the SDK repo and the scenarios of the pinned tag
      "kind": "server",
      "setup": [["composer", "install", "--no-interaction"]],
      "command": ["php", "contract/drivers/php-plain/run.php"],
-     "scenarios": ["exception_basic", "message_template"]
+     "scenarios": ["exception_basic", "message_template"],
+     "capabilities": ["source_context"]
    }
    ```
 
-   The paths in `setup` and `command` are relative to the root of the SDK repo.
+   The paths in `setup` and `command` are relative to the root of the SDK repo. `capabilities` is optional (see "Capabilities" below).
 
 3. Make the command run one scenario. The runner adds the scenario name as the last argument.
 4. At the end, print one JSON line on stdout, for example `{"ok": true}`. Some scenarios read more fields (see below).
@@ -178,6 +179,18 @@ The runner gives the command these environment variables:
 | `MOTHTRAP_SCENARIO` | The scenario name. |
 
 The runner also gives each value under the old name `RUSTYBAR_*`, for example `RUSTYBAR_URL`, so that the drivers of protocol 1.0 still work. The old names go away with server v1.0.0. A driver reads the `MOTHTRAP_*` names.
+
+## Capabilities
+
+Some scenarios are opt-in. Such a scenario has a capability, for example `queue_bound`. It runs only for a driver that lists the capability in `capabilities` of `driver.json`, or that names the scenario in `scenarios`. Thus a new opt-in scenario does not change the result of a driver that does not know it.
+
+The runner stops with exit code 2 when a driver names an unknown scenario or an unknown capability.
+
+A scenario that a tag removed gets a warning, and the runner does not run it. Thus a driver of an older tag keeps working. `runner/selection.mjs` lists the removed scenarios:
+
+| Removed scenario | Tag | Reason |
+|---|---|---|
+| `bridge_exception` | `protocol-v1.3.0` | Mothtrap server v0.9.0 removed the grouping bridge between rollbar-php and protocol v1. |
 
 ## The scenarios
 
@@ -214,7 +227,6 @@ The runner also gives each value under the old name `RUSTYBAR_*`, for example `R
 | `queue_job` | Runs `FirstJob` (adds the breadcrumb `first-job-crumb`, then fails) and `SecondJob` (fails). | Two events with `contexts.job`. No leak of breadcrumbs. |
 | `console_command` | Runs the failing command `contract:fail`. | One event with `contexts.command`. |
 | `log_no_double` | Reports an exception and logs it. | One event. |
-| `bridge_exception` | (The Mothtrap server only.) | Skipped on the reference server. |
 | `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query, `protocol=1.1` or later in the query. |
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
 | `browser_bundle_hash` | Throws the same error from `app-aaaa1111.js` and `app-bbbb2222.js`. | One issue. |
