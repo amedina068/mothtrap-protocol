@@ -10,7 +10,7 @@ This repo has:
 
 The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
 
-Status: nothing is published to Packagist or npm yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2.
+Status: nothing is published to Packagist, npm or PyPI yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2.
 
 ## The SDKs
 
@@ -20,8 +20,9 @@ Status: nothing is published to Packagist or npm yet. The server got the v1 endp
 | `mothtrap/mothtrap-laravel` | Packagist | [`amedina068/mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs, `mothtrap:test`. |
 | `@mothtrap/browser` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The browser core: global handlers, stack parser, breadcrumbs, transport with no preflight. |
 | `@mothtrap/vue` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
-
-`@mothtrap/node` and a Python SDK come when an app needs them.
+| `@mothtrap/react` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The React 18 and 19 integration: the error boundary, the root error handlers and the Inertia helper. Safe for Inertia SSR. |
+| `@mothtrap/node` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The Node.js SDK: the process handlers, the scope for each request, and the Express-style middleware. |
+| `mothtrap` | PyPI | [`amedina068/mothtrap-python`](https://github.com/amedina068/mothtrap-python) | The Python SDK: the exception hook, the logging handler, and the WSGI, ASGI, Django and Flask integrations. |
 
 ## Support
 

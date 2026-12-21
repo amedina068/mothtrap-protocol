@@ -13,13 +13,19 @@ The runner has two backends. By default, it starts the reference server in `serv
 | `scenarios/` | One file for each scenario: the server setup, the faults and the check. |
 | `drivers/` | The `reference-client` driver. It sends hand-made batches with no SDK. |
 
-Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK.
+Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK. The `driver.json` of each driver lists its scenarios. This table gives the drivers of the SDK repos on 2026-12-21:
 
-| SDK repo | Drivers |
-|---|---|
-| [`mothtrap-php`](https://github.com/amedina068/mothtrap-php) | `php-plain` |
-| [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | `laravel-11`, `laravel-12`, `laravel-13` |
-| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `browser`, `vue` |
+| SDK repo | Driver | What it runs | Scenarios |
+|---|---|---|---|
+| [`mothtrap-php`](https://github.com/amedina068/mothtrap-php) | `php-plain` | A PHP CLI script and a `php -S` app with `mothtrap/mothtrap-php` only. | 29: the event scenarios, the retries, the limits, `request_allow_list`, `pii_server_scrub` and `fatal_error`. |
+| [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | `laravel-11`, `laravel-12`, `laravel-13` | A small Laravel app (Testbench) with `mothtrap/mothtrap-laravel`: routes, queue jobs, commands and log calls. | 21 each: the event scenarios of `php-plain` with no retry scenario, and `queue_job`, `console_command` and `log_no_double`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `browser` | A static page with the IIFE build of `@mothtrap/browser` in Chromium (Playwright). The origin of the page is not the origin of the server, so CORS is real. | 30: the event scenarios, the retries, the limits, the `browser_*` scenarios and `server_key_in_browser`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `vue` | A Vue 3 page with `@mothtrap/vue` (ESM and an import map) in Chromium, and an Inertia SSR render in Node.js. | 5: `exception_basic`, `breadcrumbs_context`, `vue_error_handler`, `inertia_ssr` and `protocol_header`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `react` | A React 19 page with `@mothtrap/react` (a production bundle) in Chromium, and an Inertia SSR render in Node.js. | 4: `exception_basic`, `breadcrumbs_context`, `inertia_ssr` and `protocol_header`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `node` | A Node.js script with the build of `@mothtrap/node`, a `node:http` server with the Express-style middleware, and a child process for the uncaught exception. | 30: the scenarios of `php-plain` with no `fatal_error`, and `queue_job` and `log_no_double`. |
+| [`mothtrap-python`](https://github.com/amedina068/mothtrap-python) | `python-plain` | A Python script and a `wsgiref` app with the `mothtrap` package only. A child process raises the uncaught exception. | 30: the same scenarios as `node`. |
+
+The opt-in scenarios of `protocol-v1.3.0` (see "Capabilities") are not in these lists yet. "The scenarios" below tells which drivers can run each one.
 
 ## Run the suite
 
