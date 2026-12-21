@@ -231,7 +231,7 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 | `payload_budget` | Attaches a deep, wide value with long strings to `extra`. | The event is in the budget and valid. |
 | `fatal_error` | Uses all the PHP memory. | One `fatal` event with `mechanism.synthetic` true. |
 | `queue_job` | Runs `FirstJob` (adds the breadcrumb `first-job-crumb`, then fails) and `SecondJob` (fails). | Two events with `contexts.job`. No leak of breadcrumbs. |
-| `console_command` | Runs the failing command `contract:fail`. | One event with `contexts.command`. |
+| `console_command` | Runs the failing command `contract:fail` of any CLI framework. Opt-in with the capability `console_command` (see below). | One event with `contexts.command.name` and the same `transaction`. |
 | `log_no_double` | Reports an exception and logs it. | One event. |
 | `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query, `protocol=1.1` or later in the query. |
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
@@ -241,6 +241,23 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 | `vue_error_handler` | A component `CheckoutForm` throws. The app has its own `errorHandler`. Prints `previous_handler_called`. | The event has the component and the lifecycle. The old handler ran. |
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
 | `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. |
+
+### The opt-in scenarios of a server SDK
+
+Each scenario of this table has a capability (see "Capabilities"). The SDK agents of `mothtrap-js` and `mothtrap-python` reported these cases as missing. The `reference-client` driver runs each one with the smallest code that the check needs, so CI runs each check.
+
+| Scenario | Capability | What the driver does | Passes when | Drivers that can opt in |
+|---|---|---|---|---|
+| `uncaught_exit_flush` | `uncaught_exit` | Runs a child process that ends with an uncaught exception with `uncaught_exit_flush` in the message: one time with no SDK, one time with the SDK. Prints `native_exit_code` and `child_exit_code`. | One event with `mechanism.handled` false. The two exit codes are the same and not 0. | `node`, `python-plain`, `php-plain` |
+| `unhandled_rejection` | `unhandled_rejection` | Runs a Node.js child process that rejects a promise with no handler: one time with no SDK, one time with the SDK. Prints both exit codes. | One event with `mechanism.type` `onunhandledrejection` and `mechanism.handled` false. The two exit codes are the same and not 0. | `node` |
+| `scope_isolation` | `concurrent_scopes` | Runs two tasks at the same time. Each one sets the user `task-<name>`, the tag `task=<name>` and the breadcrumb `crumb-<name>`, waits for the other, and sends `scope_isolation <name>`. Then sends `scope_isolation main` from the global scope. | Three events. Each task event has only its own user, tag and breadcrumb. The main event has none of them. | `node`, `python-plain` |
+| `source_context` | `source_context` | Throws from a line of app code with the text `source_context`. Can print `expect.context_line`. | The throw frame has `context.line` with the text, 1 to 5 lines before it and at most 5 after it. | `node`, `python-plain`, `php-plain`, `laravel-*` |
+| `in_app_rule` | `in_app_rule` | Sets an in-app rule that includes the driver code and excludes a helper. The helper throws. Prints `expect.frames` (newest first: `in_app`, optional `function`). | The frames have the expected `in_app` values: false for the excluded frame, true for the included frame. | `node`, `python-plain`, `php-plain` |
+| `server_name_os` | `host_context` | Sends one message with the default options. Prints `expect.server_name`, the host name of the runtime. | `server_name` is the host name. `contexts.os.name` and `contexts.runtime.name` are there. | `node`, `python-plain`, `php-plain`, `laravel-*` |
+| `queue_overflow` | `queue_bound` | Sets the queue bound to a small number. The server holds the first request for 2 seconds. Captures 4 times the bound or more. Prints `queue_size`, `captured` and `capture_ms`. | The server gets 1 to `queue_size` events. The captures took less than 1 second. No capture threw. | `node`, `python-plain` |
+| `console_command` | `console_command` | See the table above. Can print `expect.command` when the command has another name. | See the table above. | `laravel-*` (by name), `node`, `python-plain` |
+
+### The server scenarios
 
 The server scenarios test the server, not an SDK. Only the `reference-client` driver runs them. Each request has the header `x-contract-probe` with the name of the probe.
 

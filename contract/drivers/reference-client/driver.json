@@ -3,7 +3,10 @@
   "kind": "server",
   "description": "Hand-made batches with fetch and no SDK. It shows the wire format and proves the runner and the reference server.",
   "setup": [],
-  "command": ["node", "contract/drivers/reference-client/run.mjs"],
+  "command": [
+    "node",
+    "contract/drivers/reference-client/run.mjs"
+  ],
   "scenarios": [
     "message_template",
     "log_levels",
@@ -27,5 +30,15 @@
     "deploy_with_commit",
     "deploy_browser_key_refused",
     "deploy_duplicate_is_idempotent"
+  ],
+  "capabilities": [
+    "uncaught_exit",
+    "unhandled_rejection",
+    "concurrent_scopes",
+    "source_context",
+    "in_app_rule",
+    "host_context",
+    "queue_bound",
+    "console_command"
   ]
 }

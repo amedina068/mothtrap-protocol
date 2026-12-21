@@ -1,10 +1,20 @@
 // A client with no SDK. It builds each batch by hand, as an SDK author does
 // after a first read of protocol/PROTOCOL.md.
+//
+// For the opt-in scenarios of a server SDK (a child process, a scope, a
+// queue), it does the smallest work that the scenario needs. Thus CI runs each
+// check of these scenarios. It does not prove an SDK.
+import { AsyncLocalStorage } from "node:async_hooks";
+import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { hostname, release, type } from "node:os";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const env = process.env;
 const scenario = process.argv[2];
+const self = fileURLToPath(import.meta.url);
 
 function event(fields) {
   return {
@@ -96,7 +106,158 @@ async function browserOriginNotAllowed() {
   return { sdk_errors: sdkErrors };
 }
 
+/**
+ * The child process of uncaught_exit_flush and unhandled_rejection. With the
+ * handler, it sends the error as an event, then ends with code 1, as Node.js
+ * does with no handler. With --native, it installs no handler.
+ */
+async function runChild(name) {
+  const native = process.argv.includes("--native");
+  const send = (error, type) =>
+    post([
+      event({
+        level: "fatal",
+        exceptions: [{ type: error.name, message: error.message, mechanism: { type, handled: false } }],
+      }),
+    ]).finally(() => process.exit(1));
+  if (name === "uncaught_exit_flush") {
+    if (!native) process.on("uncaughtException", (error) => send(error, "onuncaughtexception"));
+    setTimeout(() => {
+      throw new Error("contract uncaught_exit_flush");
+    }, 1);
+  } else {
+    if (!native) process.on("unhandledRejection", (error) => send(error, "onunhandledrejection"));
+    Promise.reject(new Error("contract unhandled_rejection"));
+  }
+  setInterval(() => {}, 1000);
+}
+
+/** Runs this file as a child process and resolves its exit code. */
+function child(name, native) {
+  return new Promise((resolve) => {
+    const args = [self, name, "--child", ...(native ? ["--native"] : [])];
+    const process_ = spawn(process.execPath, args, { env, stdio: "ignore" });
+    process_.on("close", (code) => resolve(code));
+  });
+}
+
+async function exitCodes(name) {
+  return { native_exit_code: await child(name, true), child_exit_code: await child(name, false) };
+}
+
+/**
+ * Two tasks at the same time, each with its own scope in AsyncLocalStorage,
+ * then one message from the global scope (PROTOCOL.md, section 10).
+ */
+async function scopeIsolation() {
+  const storage = new AsyncLocalStorage();
+  const global = { tags: {}, breadcrumbs: [] };
+  const scope = () => storage.getStore() ?? global;
+  const capture = (formatted) => {
+    const { user, tags, breadcrumbs } = scope();
+    return event({ level: "info", message: { formatted }, ...(user ? { user } : {}), tags, breadcrumbs });
+  };
+  const task = (name) =>
+    storage.run({ tags: {}, breadcrumbs: [] }, async () => {
+      scope().user = { id: `task-${name}` };
+      scope().tags.task = name;
+      scope().breadcrumbs.push({ timestamp: new Date().toISOString(), message: `crumb-${name}` });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return capture(`scope_isolation ${name}`);
+    });
+  const events = await Promise.all([task("a"), task("b")]);
+  return send([...events, capture("scope_isolation main")]);
+}
+
+/** The line number of the first line of this file with the marker. */
+function lineOf(marker) {
+  return readFileSync(self, "utf8").split("\n").findIndex((line) => line.includes(marker) && !line.includes("lineOf(")) + 1;
+}
+
+/** The source lines around a line of this file, as PROTOCOL.md, section 10, gives them. */
+function contextOf(line) {
+  const lines = readFileSync(self, "utf8").split("\n");
+  return {
+    pre: lines.slice(Math.max(0, line - 6), line - 1),
+    line: lines[line - 1],
+    post: lines.slice(line, line + 5),
+  };
+}
+
+function sourceContextThrow() {
+  throw new Error("contract source_context");
+}
+
+/** The throw frame of sourceContextThrow, with its source lines. */
+async function sourceContext() {
+  let message = "";
+  try {
+    sourceContextThrow();
+  } catch (error) {
+    message = error.message;
+  }
+  const line = lineOf('throw new Error("contract source_context")');
+  const frame = { function: "sourceContextThrow", abs_path: self, line, context: contextOf(line) };
+  const status = await send([event({ platform: "node", exceptions: [{ type: "Error", message, frames: [frame] }] })]);
+  return { status, expect: { context_line: frame.context.line } };
+}
+
+/** An explicit in-app rule: the helper in node_modules is excluded, this file is included. */
+async function inAppRule() {
+  const frames = [
+    { function: "helper", abs_path: "/srv/app/node_modules/helper/index.js", line: 3, in_app: false },
+    { function: "inAppRule", abs_path: self, line: 1, in_app: true },
+  ];
+  await send([event({ platform: "node", exceptions: [{ type: "Error", message: "contract in_app_rule", frames }] })]);
+  return { expect: { frames: frames.map(({ function: name, in_app }) => ({ function: name, in_app })) } };
+}
+
+async function serverNameOs() {
+  await send([
+    event({
+      level: "info",
+      message: { formatted: "Host check" },
+      server_name: hostname().slice(0, 256),
+      contexts: { os: { name: type(), version: release() }, runtime: { name: "node", version: process.versions.node } },
+    }),
+  ]);
+  return { expect: { server_name: hostname() } };
+}
+
+/**
+ * A queue with the bound 5. The app captures 20 events while the server holds
+ * the first request. The queue drops the items over the bound.
+ */
+async function queueOverflow() {
+  const bound = 5;
+  const queue = [];
+  let dropped = 0;
+  const started = Date.now();
+  for (let n = 1; n <= 20; n += 1) {
+    if (queue.length < bound) queue.push(event({ level: "info", message: { formatted: `Queued ${n}` } }));
+    else dropped += 1;
+  }
+  const captureMs = Date.now() - started;
+  await send(queue);
+  return { queue_size: bound, captured: 20, dropped, capture_ms: captureMs };
+}
+
 const scenarios = {
+  uncaught_exit_flush: () => exitCodes("uncaught_exit_flush"),
+  unhandled_rejection: () => exitCodes("unhandled_rejection"),
+  scope_isolation: scopeIsolation,
+  source_context: sourceContext,
+  in_app_rule: inAppRule,
+  server_name_os: serverNameOs,
+  queue_overflow: queueOverflow,
+  console_command: () =>
+    send([
+      event({
+        exceptions: [{ type: "Error", message: "contract console_command" }],
+        transaction: "contract:fail",
+        contexts: { command: { name: "contract:fail", exit_code: 1 } },
+      }),
+    ]),
   browser_origin_not_allowed: browserOriginNotAllowed,
   message_template: () =>
     send([event({ message: { formatted: "Order 42 failed", template: "Order {order} failed", params: [42] } })]),
@@ -378,6 +539,10 @@ Object.assign(scenarios, {
   },
 });
 
-// A scenario returns the last status, or an object with more output fields.
-const result = await scenarios[scenario]();
-console.log(JSON.stringify({ ok: true, ...(typeof result === "object" ? result : { status: result }) }));
+if (process.argv.includes("--child")) {
+  await runChild(scenario);
+} else {
+  // A scenario returns the last status, or an object with more output fields.
+  const result = await scenarios[scenario]();
+  console.log(JSON.stringify({ ok: true, ...(typeof result === "object" ? result : { status: result }) }));
+}

@@ -137,6 +137,27 @@ An SDK collects items and sends them together. These values are the defaults:
 
 On `pagehide`, a browser SDK uses `fetch` with `keepalive: true`. The browser limits all keepalive bodies of a page to 64 KiB. Thus the SDK sends at most 60 KiB on `pagehide` and drops the oldest items over that size.
 
+### The queue bound
+
+A long-running SDK (a queue worker, Node.js, Python) keeps the items that wait for a send in a queue in memory. A slow server or a loop of errors in the app must not use all the memory of the app. Thus the queue has a bound:
+
+- The bound counts each item that the SDK did not send, and each item of a request that has no answer yet.
+- The app can change the bound with an option. The README of each SDK gives the default.
+- When the queue is full, the SDK drops the new item. It counts the dropped items, as for a rate limit (section 7).
+- A full queue never throws into the app and never blocks the code of the app. The SDK does not log one error for each dropped item.
+
+The contract scenario `queue_overflow` tests these rules.
+
+### The end of a process
+
+A server SDK installs a handler for an exception that no code catches. In Node.js, it also installs a handler for a promise rejection that no code handles. The handler does these steps:
+
+1. It captures the error as an event with `mechanism.handled` false. The `mechanism.type` is `onuncaughtexception` or `onunhandledrejection` in Node.js, and `excepthook` in Python.
+2. It sends the queue, with a time limit. The default limit is 2 seconds.
+3. It keeps the behavior of the runtime. If the runtime ends the process, the process ends with the exit code of the runtime, for example 1 in Node.js and in Python. If the app has its own handler that keeps the process alive, the SDK does not end the process.
+
+The contract scenarios `uncaught_exit_flush` and `unhandled_rejection` test these steps.
+
 ---
 
 ## 3. Authentication and keys
@@ -573,7 +594,7 @@ A PHP backtrace names each frame with the function that the line calls. An SDK m
 | `stacktrace` | object | no | `{"frames": [...]}`, newest first. The stack of a message with no exception. |
 | `logger` | string | no | The logger or the log channel, for example `stack`. Maximum 64 characters. |
 | `transaction` | string | no | The route template, the job or the command, for example `POST /checkout/{order}` or `App\Jobs\SendInvoice`. Maximum 200 characters. |
-| `server_name` | string | no | The host name. A browser SDK does not send it. |
+| `server_name` | string | no | The host name. A server SDK sends the host name of the machine by default. The app can change it or turn it off with an option. A browser SDK does not send it. |
 | `release` | string | no | For example `comicade@2026.12.16+a1b2c3d` or a git SHA. Maximum 200 characters. |
 | `dist` | string | no | The build of a release. Maximum 64 characters. |
 | `environment` | string | no | For example `production`. Maximum 64 characters. |
@@ -629,6 +650,16 @@ Each exception has `type`, `message`, or both.
 | `vars` | object | The local variables or the arguments. The SDKs do not send them by default. |
 
 The SDK omits `in_app` by default for a reason. The server rule is the rule that made the fingerprints of the existing issues. An SDK with its own rule can make a new fingerprint for the same error.
+
+An app can set an explicit in-app rule with two options: a list to include and a list to exclude. Each entry is a path prefix or a module prefix. With such a rule, the SDK sets `in_app` for each frame:
+
+- A frame that matches an exclude entry gets `in_app` false. An exclude entry wins over an include entry.
+- A frame that matches an include entry gets `in_app` true.
+- A frame that matches no entry has no `in_app`. The server rule applies to it.
+
+The contract scenario `in_app_rule` tests this rule.
+
+A server SDK sends `context` for each in-app frame with a file that it can read: the line of the frame, at most 5 lines before it and at most 5 lines after it. The app can send fewer lines with an option. A browser SDK does not send `context`. The contract scenarios `exception_basic` (PHP) and `source_context` test it.
 
 ### `breadcrumbs[]`
 
@@ -686,18 +717,22 @@ The server PII rules (`docs/event-model.md`, "PII rules") run on each event, als
 
 | Context | Fields | Sent by |
 |---|---|---|
-| `os` | `name`, `version`, `build`, `kernel_version` | Server SDKs. |
+| `os` | `name`, `version`, `build`, `kernel_version` | Server SDKs, by default. `name` is the name of the OS, for example `Linux`, `Darwin` or `Windows`. `version` is the release of the OS. |
 | `runtime` | `name`, `version` | All SDKs, for example `{"name": "php", "version": "8.4.2"}`. |
 | `browser` | `name`, `version` | The browser SDK, when the browser gives `navigator.userAgentData`. Else the server can parse `User-Agent` (gap 6 of the gap report). |
 | `device` | `family`, `model`, `brand`, `arch` | The browser SDK, when known. |
 | `framework` | `name`, `version`, `route_name`, `route_uri`, `action` | For example Laravel: `{"name": "laravel", "version": "13.2.0", "route_name": "checkout.store", "route_uri": "checkout/{order}", "action": "App\\Http\\Controllers\\CheckoutController@store"}`. Vue: `{"name": "vue", "version": "3.5.13", "component": "CheckoutForm", "lifecycle": "setup function"}`. |
 | `job` | `name`, `id`, `queue`, `connection`, `attempts`, `max_tries` | A queue job, for example a Laravel job. |
-| `command` | `name`, `exit_code` | A console command, for example `php artisan comics:import`. The arguments are not sent by default. |
+| `command` | `name`, `exit_code` | A console command or a CLI task of any framework, for example `php artisan comics:import`, a Click or Typer command in Python, or a command of a Node.js CLI. `name` is the name of the command, not the full command line. The arguments are not sent by default. The event `transaction` is the same name. |
 | `app` | `name`, `start_time`, `memory_bytes` | Server SDKs. |
 
 Each other key is a free context. A free context must be an object. The server drops a context that is not an object.
 
 The contexts `mothtrap` and `rustybar` belong to the server. The server drops them when an SDK sends them.
+
+### The scope of a request or a task
+
+A server SDK keeps the user, the tags, the contexts, the fingerprint and the breadcrumbs in a scope. Each request, job or task gets its own scope, also when it runs at the same time as another one. For example, Node.js uses `AsyncLocalStorage` and Python uses `contextvars`. The data of one scope never goes into the event of another scope, and never goes into the global scope. The contract scenarios `queue_job` and `scope_isolation` test this rule.
 
 ### `trace`
 
