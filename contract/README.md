@@ -13,13 +13,19 @@ The runner has two backends. By default, it starts the reference server in `serv
 | `scenarios/` | One file for each scenario: the server setup, the faults and the check. |
 | `drivers/` | The `reference-client` driver. It sends hand-made batches with no SDK. |
 
-Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK.
+Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK. The `driver.json` of each driver lists its scenarios. This table gives the drivers of the SDK repos on 2026-12-21:
 
-| SDK repo | Drivers |
-|---|---|
-| [`mothtrap-php`](https://github.com/amedina068/mothtrap-php) | `php-plain` |
-| [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | `laravel-11`, `laravel-12`, `laravel-13` |
-| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `browser`, `vue` |
+| SDK repo | Driver | What it runs | Scenarios |
+|---|---|---|---|
+| [`mothtrap-php`](https://github.com/amedina068/mothtrap-php) | `php-plain` | A PHP CLI script and a `php -S` app with `mothtrap/mothtrap-php` only. | 29: the event scenarios, the retries, the limits, `request_allow_list`, `pii_server_scrub` and `fatal_error`. |
+| [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | `laravel-11`, `laravel-12`, `laravel-13` | A small Laravel app (Testbench) with `mothtrap/mothtrap-laravel`: routes, queue jobs, commands and log calls. | 21 each: the event scenarios of `php-plain` with no retry scenario, and `queue_job`, `console_command` and `log_no_double`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `browser` | A static page with the IIFE build of `@mothtrap/browser` in Chromium (Playwright). The origin of the page is not the origin of the server, so CORS is real. | 30: the event scenarios, the retries, the limits, the `browser_*` scenarios and `server_key_in_browser`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `vue` | A Vue 3 page with `@mothtrap/vue` (ESM and an import map) in Chromium, and an Inertia SSR render in Node.js. | 5: `exception_basic`, `breadcrumbs_context`, `vue_error_handler`, `inertia_ssr` and `protocol_header`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `react` | A React 19 page with `@mothtrap/react` (a production bundle) in Chromium, and an Inertia SSR render in Node.js. | 4: `exception_basic`, `breadcrumbs_context`, `inertia_ssr` and `protocol_header`. |
+| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `node` | A Node.js script with the build of `@mothtrap/node`, a `node:http` server with the Express-style middleware, and a child process for the uncaught exception. | 30: the scenarios of `php-plain` with no `fatal_error`, and `queue_job` and `log_no_double`. |
+| [`mothtrap-python`](https://github.com/amedina068/mothtrap-python) | `python-plain` | A Python script and a `wsgiref` app with the `mothtrap` package only. A child process raises the uncaught exception. | 30: the same scenarios as `node`. |
+
+The opt-in scenarios of `protocol-v1.3.0` (see "Capabilities") are not in these lists yet. "The scenarios" below tells which drivers can run each one.
 
 ## Run the suite
 
@@ -93,13 +99,14 @@ It obeys `PROTOCOL.md`:
 - The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Mothtrap-Rate-Limits`.
 - The names of protocol 1.0 ("Changes in 1.1"): the key prefixes `rbs_` and `rbp_`, and the request header `Rustybar-Protocol`. Each answer has `Mothtrap-Protocol` and `Rustybar-Protocol`, and each rate-limit entry is in `Mothtrap-Rate-Limits` and in `Rustybar-Rate-Limits`.
 - Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event or one deploy.
-- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.2.
+- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.3.
 
 It is stricter than the Mothtrap server in one way. In the strict mode (the default), it validates each batch against `protocol/ingest-v1.schema.json`:
 
 - A batch that does not match at the top level gets `400 invalid_batch`.
 - An event or a deploy that does not match gets the item result `invalid_item`, with the schema path.
 - An item with no `id` gets `invalid_item`.
+- An event with an exception tree that breaks a rule of protocol 1.3 gets `invalid_item` (`PROTOCOL.md`, section 10, "Linked exceptions and exception groups"). JSON Schema cannot check these rules, so `exceptionTreeErrors` in `server.mjs` checks them. The recording proxy of the real-server backend also reports them as schema errors.
 
 Thus an SDK bug fails a test at once.
 
@@ -153,11 +160,12 @@ The runner reads the drivers of the SDK repo and the scenarios of the pinned tag
      "kind": "server",
      "setup": [["composer", "install", "--no-interaction"]],
      "command": ["php", "contract/drivers/php-plain/run.php"],
-     "scenarios": ["exception_basic", "message_template"]
+     "scenarios": ["exception_basic", "message_template"],
+     "capabilities": ["source_context"]
    }
    ```
 
-   The paths in `setup` and `command` are relative to the root of the SDK repo.
+   The paths in `setup` and `command` are relative to the root of the SDK repo. `capabilities` is optional (see "Capabilities" below).
 
 3. Make the command run one scenario. The runner adds the scenario name as the last argument.
 4. At the end, print one JSON line on stdout, for example `{"ok": true}`. Some scenarios read more fields (see below).
@@ -178,6 +186,18 @@ The runner gives the command these environment variables:
 | `MOTHTRAP_SCENARIO` | The scenario name. |
 
 The runner also gives each value under the old name `RUSTYBAR_*`, for example `RUSTYBAR_URL`, so that the drivers of protocol 1.0 still work. The old names go away with server v1.0.0. A driver reads the `MOTHTRAP_*` names.
+
+## Capabilities
+
+Some scenarios are opt-in. Such a scenario has a capability, for example `queue_bound`. It runs only for a driver that lists the capability in `capabilities` of `driver.json`, or that names the scenario in `scenarios`. Thus a new opt-in scenario does not change the result of a driver that does not know it.
+
+The runner stops with exit code 2 when a driver names an unknown scenario or an unknown capability.
+
+A scenario that a tag removed gets a warning, and the runner does not run it. Thus a driver of an older tag keeps working. `runner/selection.mjs` lists the removed scenarios:
+
+| Removed scenario | Tag | Reason |
+|---|---|---|
+| `bridge_exception` | `protocol-v1.3.0` | Mothtrap server v0.9.0 removed the grouping bridge between rollbar-php and protocol v1. |
 
 ## The scenarios
 
@@ -212,9 +232,8 @@ The runner also gives each value under the old name `RUSTYBAR_*`, for example `R
 | `payload_budget` | Attaches a deep, wide value with long strings to `extra`. | The event is in the budget and valid. |
 | `fatal_error` | Uses all the PHP memory. | One `fatal` event with `mechanism.synthetic` true. |
 | `queue_job` | Runs `FirstJob` (adds the breadcrumb `first-job-crumb`, then fails) and `SecondJob` (fails). | Two events with `contexts.job`. No leak of breadcrumbs. |
-| `console_command` | Runs the failing command `contract:fail`. | One event with `contexts.command`. |
+| `console_command` | Runs the failing command `contract:fail` of any CLI framework. Opt-in with the capability `console_command` (see below). | One event with `contexts.command.name` and the same `transaction`. |
 | `log_no_double` | Reports an exception and logs it. | One event. |
-| `bridge_exception` | (The Mothtrap server only.) | Skipped on the reference server. |
 | `browser_no_preflight` | Throws one error in a page. | No `OPTIONS`. `text/plain`, key in the query, `protocol=1.1` or later in the query. |
 | `browser_pagehide` | Throws an error, then leaves the page at once. | The event arrives. |
 | `browser_bundle_hash` | Throws the same error from `app-aaaa1111.js` and `app-bbbb2222.js`. | One issue. |
@@ -223,6 +242,25 @@ The runner also gives each value under the old name `RUSTYBAR_*`, for example `R
 | `vue_error_handler` | A component `CheckoutForm` throws. The app has its own `errorHandler`. Prints `previous_handler_called`. | The event has the component and the lifecycle. The old handler ran. |
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
 | `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. |
+
+### The opt-in scenarios of a server SDK
+
+Each scenario of this table has a capability (see "Capabilities"). The SDK agents of `mothtrap-js` and `mothtrap-python` reported these cases as missing. The `reference-client` driver runs each one with the smallest code that the check needs, so CI runs each check.
+
+| Scenario | Capability | What the driver does | Passes when | Drivers that can opt in |
+|---|---|---|---|---|
+| `uncaught_exit_flush` | `uncaught_exit` | Runs a child process that ends with an uncaught exception with `uncaught_exit_flush` in the message: one time with no SDK, one time with the SDK. Prints `native_exit_code` and `child_exit_code`. | One event with `mechanism.handled` false. The two exit codes are the same and not 0. | `node`, `python-plain`, `php-plain` |
+| `unhandled_rejection` | `unhandled_rejection` | Runs a Node.js child process that rejects a promise with no handler: one time with no SDK, one time with the SDK. Prints both exit codes. | One event with `mechanism.type` `onunhandledrejection` and `mechanism.handled` false. The two exit codes are the same and not 0. | `node` |
+| `scope_isolation` | `concurrent_scopes` | Runs two tasks at the same time. Each one sets the user `task-<name>`, the tag `task=<name>` and the breadcrumb `crumb-<name>`, waits for the other, and sends `scope_isolation <name>`. Then sends `scope_isolation main` from the global scope. | Three events. Each task event has only its own user, tag and breadcrumb. The main event has none of them. | `node`, `python-plain` |
+| `source_context` | `source_context` | Throws from a line of app code with the text `source_context`. Can print `expect.context_line`. | The throw frame has `context.line` with the text, 1 to 5 lines before it and at most 5 after it. | `node`, `python-plain`, `php-plain`, `laravel-*` |
+| `in_app_rule` | `in_app_rule` | Sets an in-app rule that includes the driver code and excludes a helper. The helper throws. Prints `expect.frames` (newest first: `in_app`, optional `function`). | The frames have the expected `in_app` values: false for the excluded frame, true for the included frame. | `node`, `python-plain`, `php-plain` |
+| `server_name_os` | `host_context` | Sends one message with the default options. Prints `expect.server_name`, the host name of the runtime. | `server_name` is the host name. `contexts.os.name` and `contexts.runtime.name` are there. | `node`, `python-plain`, `php-plain`, `laravel-*` |
+| `queue_overflow` | `queue_bound` | Sets the queue bound to a small number. The server holds the first request for 2 seconds. Captures 4 times the bound or more. Prints `queue_size`, `captured` and `capture_ms`. | The server gets 1 to `queue_size` events. The captures took less than 1 second. No capture threw. | `node`, `python-plain` |
+| `console_command` | `console_command` | See the table above. Can print `expect.command` when the command has another name. | See the table above. | `laravel-*` (by name), `node`, `python-plain` |
+| `exception_chain_source` | `exception_source` | Protocol 1.3. Sends one event for each chain of exceptions, for example `raise ... from cause` and an implicit context in Python, or `new Error(message, { cause })` in JavaScript. Prints `expect.chains`: for each event, the `message` of the first exception and the `sources` of the others. | Each linked exception has `mechanism.type` `chained`, the expected `source`, `exception_id` (its position) and `parent_id` (the exception before it). The first exception has `exception_id` 0. | `node`, `python-plain`, `php-plain` |
+| `exception_group` | `exception_group` | Protocol 1.3. Sends an `ExceptionGroup` or an `AggregateError` with the message `group` and the members `first` and `second`. | The first exception has `is_exception_group` true and `exception_id` 0. The two members have `parent_id` 0 and the sources `exceptions[0]` and `exceptions[1]` (or `errors[0]` and `errors[1]`), in order. | `node`, `python-plain`, `browser` |
+
+### The server scenarios
 
 The server scenarios test the server, not an SDK. Only the `reference-client` driver runs them. Each request has the header `x-contract-probe` with the name of the probe.
 
@@ -249,7 +287,7 @@ Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3
 
 A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of v0.5.0. The image of `protocol/server.lock` (v0.6.0) has protocol 1.2, so the deploy scenarios run against it.
 
-- The reference backend has protocol 1.2.
+- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2, for example the image of `protocol/server.lock`.
 - The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
 
 ## The real-server backend

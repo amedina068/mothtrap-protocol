@@ -4,7 +4,7 @@ This folder is the contract between the SDKs and the Mothtrap server.
 
 | File | Content |
 |---|---|
-| `PROTOCOL.md` | The ingest protocol, version 1.2. The owner approved version 1 on 2026-12-16. |
+| `PROTOCOL.md` | The ingest protocol, version 1.3. The owner approved version 1 on 2026-12-16. |
 | `ingest-v1.schema.json` | The JSON Schema (draft 2020-12) of a batch. Each SDK test validates the batches of the SDK against it. |
 | `server.lock` | The Mothtrap server tag that the schema copy comes from. |
 | `ingest-v1.openapi.yaml` | The endpoint `POST /api/ingest/v1/batch` in OpenAPI 3.1 form: the keys, the answers, the headers and each error code. Its request body refers to `ingest-v1.schema.json`. |
@@ -33,7 +33,7 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 3. If the schema title names a newer minor version than `protocol` of the lock, it also stops after the `$id` check. The pinned server has no copy of that version yet.
 4. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-`server_tag` is `v0.6.0`, the first released server with the schema of protocol 1.2. `image_digest` is the digest of its image. The last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
+`server_tag` is `v0.6.0`, the first released server with the schema of protocol 1.2. `image_digest` is the digest of its image. The schema is protocol 1.3, and no released server has it yet, so the script checks only the `$id`. The last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
 
 A later protocol version can change the schema before a server release has it. When the schema title has a newer minor version than `protocol` in `server.lock`, the script only checks the `$id`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 

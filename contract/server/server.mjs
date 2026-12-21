@@ -22,7 +22,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { fingerprintOf, titleOf } from "./grouping.mjs";
 
-export const PROTOCOL_VERSION = "1.2";
+export const PROTOCOL_VERSION = "1.3";
 export const MIB = 1024 * 1024;
 
 /**
@@ -151,8 +151,40 @@ let sharedValidators;
 const ITEM_VALIDATORS = ["event", "deploy"];
 
 /**
- * The schema errors of one batch: the errors of the batch shape and the
- * errors of each event item and each deploy item. An empty list means that the batch is valid.
+ * The errors of the exception tree of an event (PROTOCOL.md, section 10,
+ * "Linked exceptions and exception groups"). JSON Schema cannot check these
+ * rules, so the server checks them in code. The errors have the shape of the
+ * schema errors, with the keyword "exceptionTree". With no exception_id and
+ * no parent_id, the list is a chain of protocol 1.2, and the rules do not
+ * apply.
+ */
+export function exceptionTreeErrors(event) {
+  const exceptions = Array.isArray(event?.exceptions) ? event.exceptions : [];
+  const mechanisms = exceptions.map((exception) => (isPlainObject(exception?.mechanism) ? exception.mechanism : {}));
+  if (!mechanisms.some((mechanism) => "exception_id" in mechanism || "parent_id" in mechanism)) return [];
+  const errors = [];
+  const error = (index, field, message) =>
+    errors.push({ keyword: "exceptionTree", instancePath: `/exceptions/${index}/mechanism/${field}`, message });
+  mechanisms.forEach((mechanism, index) => {
+    if (mechanism.exception_id !== index) {
+      error(index, "exception_id", `must be ${index}, the position of the exception in the list`);
+    }
+    if (index === 0) {
+      if ("parent_id" in mechanism) error(0, "parent_id", "must not be there on the first exception");
+      return;
+    }
+    if (!Number.isInteger(mechanism.parent_id) || mechanism.parent_id >= index) {
+      error(index, "parent_id", "must name an exception before this one");
+    }
+    if (typeof mechanism.source !== "string") error(index, "source", "must be there on a linked exception");
+  });
+  return errors;
+}
+
+/**
+ * The schema errors of one batch: the errors of the batch shape, the errors
+ * of each event item and each deploy item, and the errors of the exception
+ * tree of each event. An empty list means that the batch is valid.
  * The recording proxy of the real-server backend uses it, so that a check
  * can read the schema errors on both backends.
  */
@@ -166,6 +198,14 @@ export function validateBatch(batch) {
     if (check && isPlainObject(item.data) && !check(item.data)) {
       errors.push(
         ...check.errors.map((error) => ({ ...error, instancePath: `/items/${index}/data${error.instancePath}` })),
+      );
+    }
+    if (item?.type === "event" && isPlainObject(item.data)) {
+      errors.push(
+        ...exceptionTreeErrors(item.data).map((error) => ({
+          ...error,
+          instancePath: `/items/${index}/data${error.instancePath}`,
+        })),
       );
     }
   }
@@ -727,6 +767,15 @@ export function createReferenceServer(options = {}) {
           "invalid_item",
           `The ${item.type} does not match the schema: ${error.instancePath || "/"} ${error.message}.`,
           `/items/${index}/data${error.instancePath}`,
+        );
+      }
+      const tree = state.config.strict && item.type === "event" ? exceptionTreeErrors(item.data) : [];
+      if (tree.length > 0) {
+        entry.schema_errors = [...(entry.schema_errors ?? []), ...tree];
+        return reject(
+          "invalid_item",
+          `The exception tree is not valid: ${tree[0].instancePath} ${tree[0].message}.`,
+          `/items/${index}/data${tree[0].instancePath}`,
         );
       }
       candidates.push({ item, result });
