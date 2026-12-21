@@ -10,7 +10,7 @@ Mothtrap has its own SDKs and its own ingest protocol. This file defines that pr
 
 Protocol 1.3 adds four optional fields to `exceptions[].mechanism`: `source`, `exception_id`, `parent_id` and `is_exception_group`. With them, an event tells the kind of each link between two exceptions, and holds an exception group as a tree (section 10, "Linked exceptions and exception groups").
 
-- `source` is the attribute of the parent exception that holds the exception, for example `__cause__` or `__context__` in Python, `cause` in JavaScript, or `exceptions[0]` for a member of a group.
+- `source` is the attribute of the parent exception that holds the exception. For example: `__cause__` or `__context__` in Python, `cause` in JavaScript, and `exceptions[0]` for a member of a group.
 - `exception_id` and `parent_id` make the list a tree. A list with no ids is a chain, as in protocol 1.2.
 - `is_exception_group` is true for an `ExceptionGroup` in Python and for an `AggregateError` in JavaScript.
 - A server of protocol 1.2 or older drops the four fields (section 15) and reads the list as a chain. Thus an SDK can send the fields to each server.
@@ -787,7 +787,7 @@ The server PII rules (`docs/event-model.md`, "PII rules") run on each event, als
 | `device` | `family`, `model`, `brand`, `arch` | The browser SDK, when known. |
 | `framework` | `name`, `version`, `route_name`, `route_uri`, `action` | For example Laravel: `{"name": "laravel", "version": "13.2.0", "route_name": "checkout.store", "route_uri": "checkout/{order}", "action": "App\\Http\\Controllers\\CheckoutController@store"}`. Vue: `{"name": "vue", "version": "3.5.13", "component": "CheckoutForm", "lifecycle": "setup function"}`. |
 | `job` | `name`, `id`, `queue`, `connection`, `attempts`, `max_tries` | A queue job, for example a Laravel job. |
-| `command` | `name`, `exit_code` | A console command or a CLI task of any framework, for example `php artisan comics:import`, a Click or Typer command in Python, or a command of a Node.js CLI. `name` is the name of the command, not the full command line. The arguments are not sent by default. The event `transaction` is the same name. |
+| `command` | `name`, `exit_code` | A console command or a CLI task of any framework. For example: `php artisan comics:import`, a Click or Typer command in Python, or a command of a Node.js CLI. `name` is the name of the command, not the full command line. The arguments are not sent by default. The event `transaction` is the same name. |
 | `app` | `name`, `start_time`, `memory_bytes` | Server SDKs. |
 
 Each other key is a free context. A free context must be an object. The server drops a context that is not an object.

@@ -4,9 +4,32 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+Protocol 1.3. The next tag is `protocol-v1.3.0`. No released server has protocol 1.3 yet. Mothtrap server v0.9.0 removes the Sentry and Rollbar routes. After the tag, the server can copy the new `PROTOCOL.md` with no Sentry or Rollbar text.
+
+### Added
+
+- Protocol 1.3: the optional fields `source`, `exception_id`, `parent_id` and `is_exception_group` in `exceptions[].mechanism` (`PROTOCOL.md`, "Changes in 1.3" and section 10, "Linked exceptions and exception groups"). An event tells the kind of each link between two exceptions, and holds an `ExceptionGroup` or an `AggregateError` as a tree. A server of protocol 1.2 drops the fields and reads the list as a chain.
+- The schema has the four fields. Its title is protocol 1.3. The OpenAPI document is version 1.3.0.
+- The reference server speaks protocol 1.3. In strict mode, it refuses an event with a broken exception tree with `invalid_item`.
+- Capabilities: a scenario with `capability` runs only for a driver that lists the capability in `capabilities` of `driver.json`, or that names the scenario. Thus the new scenarios do not change the results of the drivers of today.
+- The opt-in scenarios of a server SDK, with their capabilities: `uncaught_exit_flush` (`uncaught_exit`), `unhandled_rejection` (`unhandled_rejection`), `scope_isolation` (`concurrent_scopes`), `source_context` (`source_context`), `in_app_rule` (`in_app_rule`), `server_name_os` (`host_context`) and `queue_overflow` (`queue_bound`). The SDK agents of `mothtrap-js` and `mothtrap-python` reported these cases as missing.
+- The opt-in scenarios of protocol 1.3: `exception_chain_source` (`exception_source`) and `exception_group` (`exception_group`). The runner skips them on a server of protocol 1.2.
+- `PROTOCOL.md` has the rules that the new scenarios test. Section 2 has the queue bound and the end of a process. Section 10 has the explicit in-app rule, the source lines, the default `server_name` and `os` context, and the scope of a request or a task.
+- The `reference-client` driver runs each new scenario, so CI runs each check. The contract suite now has 60 scenarios.
+- `contract/README.md` gives each driver of the SDK repos, with the new drivers `react` and `node` of `mothtrap-js` and `python-plain` of `mothtrap-python`. `README.md` lists `@mothtrap/react`, `@mothtrap/node` and the Python SDK.
+
 ### Changed
 
-- `protocol/server.lock` pins server `v0.6.0` with protocol `1.2` and the digest of the image `ghcr.io/amedina068/mothtrap:0.6.0`. `scripts/check-schema.mjs` now compares the schema with the copy of v0.6.0. The contract suite passes against that image, with the deploy scenarios and the origin scenarios.
+- `console_command` has a meaning for each CLI framework and the capability `console_command`. A driver can print `expect.command`. The Laravel drivers keep their result.
+- The planned item types move one minor version: `check_in` is protocol 1.4 and `feedback` is protocol 1.5.
+- `PROTOCOL.md`, section 14, is now "Grouping": the grouping rules of protocol v1. The section numbers do not change.
+- `PROTOCOL.md`, section 9, uses the constant names of the server: `http::MAX_BATCH_BYTES` and `http::MAX_BATCH_ITEMS`.
+- `protocol/server.lock` pins server `v0.6.0` with protocol `1.2` and the digest of the image `ghcr.io/amedina068/mothtrap:0.6.0`. `scripts/check-schema.mjs` compared the schema with the copy of v0.6.0 until the schema became protocol 1.3. Now it checks only the `$id`, until a server release has the schema of 1.3.
+
+### Removed
+
+- The Sentry and Rollbar text of `PROTOCOL.md`: the legacy key kinds and routes, the migration goal, the grouping bridge between rollbar-php and protocol v1, and the closure fallback of v0.3.3. The names of protocol 1.0 (`rbs_`, `rbp_`, `Rustybar-Protocol`) stay until server v1.0.0.
+- The empty scenario `bridge_exception`. A driver that still names it gets a warning, and the runner does not run it.
 
 ## [1.2.0] - 2026-12-18
 
