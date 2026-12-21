@@ -4,7 +4,7 @@ Status: approved by the owner on 2026-12-16. This copy is the source for the SDK
 
 This file describes protocol 1.2. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2.
 
-On 2026-12-16 the owner decided that the server stops its compatibility with the Sentry and Rollbar SDKs. Mothtrap gets its own SDKs and its own ingest protocol. This file defines that protocol. `PLAN.md` in the same folder gives the SDKs, the server work, the migration and the slices.
+Mothtrap has its own SDKs and its own ingest protocol. This file defines that protocol. Mothtrap server v0.9.0 removed the Sentry and Rollbar routes, so this protocol is the only way to send events to Mothtrap.
 
 ## Changes in 1.2
 
@@ -70,7 +70,6 @@ The protocol has these goals:
 
 - One endpoint, one JSON body shape, one key header. An SDK author can read this file and write a client in one day.
 - The server keeps its event model (`docs/event-model.md`), its grouping and its tables. The protocol is a new input to the same pipeline.
-- One Mothtrap instance stores events from the old Sentry and Rollbar SDKs and from the new Mothtrap SDKs at the same time. An error that moves from rollbar-laravel to mothtrap-laravel stays in its issue.
 - The server is liberal and the SDK is strict. The server accepts a missing optional field and fills a default. An SDK must send every field that this file marks "SDK must send".
 - A key never goes into the body. The server checks the key before it reads the body.
 
@@ -102,7 +101,7 @@ These words have one meaning in this file:
 
 The path has no project id. The key tells the server the project.
 
-The path does not collide with the routes of today. `/api/{project_id}/envelope/` and `/api/{project_id}/store/` have 3 segments. The REST API is under `/api/v1`. The ingest route group gets the new path, so it has no session, no CSRF and no Inertia. `ExceptIngest` (`src/ingest/http/except_ingest.rs`) must also skip the new path.
+The REST API is under `/api/v1`. The ingest path is in the ingest route group, so it has no session, no CSRF and no Inertia.
 
 ### The scheme
 
@@ -186,22 +185,18 @@ A browser SDK must not send with a server key. If the key starts with `mts_` or 
 
 ### The map to `project_keys`
 
-The table `project_keys` (`docs/schema.md`) keeps its columns. v1 adds one value of `kind` and two values of `scope`:
+The table `project_keys` (`docs/schema.md`) holds the keys. A key of protocol v1 has this `kind` and `scope`:
 
-| `kind` | `scope` | Opens | Status |
+| `kind` | `scope` | Opens | Since |
 |---|---|---|---|
-| `sentry` | null | `/api/<id>/envelope/`, `/api/<id>/store/` | Legacy. Deprecated in v0.4.0. Removed in v1.0.0. |
-| `rollbar` | `post_server_item` | `/api/1/item/` | Legacy. Same as above. It has the role of a `server` key. |
-| `rollbar` | `post_client_item` | `/api/1/item/`, browser platforms only | Legacy. Same as above. It has the role of a `browser` key. |
-| `rustybar` | `server` | `/api/ingest/v1/batch` | New in v0.4.0. |
-| `rustybar` | `browser` | `/api/ingest/v1/batch` | New in v0.4.0. |
+| `rustybar` | `server` | `/api/ingest/v1/batch` | v0.4.0 |
+| `rustybar` | `browser` | `/api/ingest/v1/batch` | v0.4.0 |
 
-The value `rustybar` of `kind` keeps the name of protocol 1.0, because the stored keys have it.
+The value `rustybar` of `kind` keeps the name of protocol 1.0, because the stored keys have it. A key of another `kind` opens no route.
 
 Rules:
 
-- `public_key` holds the full key with its prefix (36 characters). The column is `varchar(64)` and unique, so a new key cannot collide with a legacy key.
-- A legacy key does not open the v1 endpoint. A v1 key does not open a legacy route. Each kind opens only its own routes, as today.
+- `public_key` holds the full key with its prefix (36 characters). The column is `varchar(64)` and unique.
 - `is_active`, `rate_limit_per_minute` and `last_used_at` keep their meaning.
 - The key cache (`src/ingest/keys.rs`) needs no change. It already finds a key by `public_key` and reads `kind` and `scope`.
 - The v0.4.0 data migration gives each project one `server` key and one `browser` key. `create_project` makes the same two keys for a new project.
@@ -212,7 +207,7 @@ Rules:
 1. The path is known. An unknown version, for example `/api/ingest/v2/batch`, gets `404 unknown_version`.
 2. The failure limit of the client address (`FailureLimiter` of today). An address over the limit gets `429 too_many_failures`. The server reads no body.
 3. The key is present (`401 missing_key`) and has the correct form (`401 malformed_key`).
-4. The key exists, has `kind = rustybar` and is active (`403 invalid_key` or `403 key_disabled`). One text covers an unknown key, a rotated key and a key of another kind, as the Sentry route does today.
+4. The key exists, has `kind = rustybar` and is active (`403 invalid_key` or `403 key_disabled`). One text covers an unknown key, a rotated key and a key of another kind.
 5. The key scope fits the request: `403 key_in_query` or `403 server_key_in_browser`. A browser key with a list of allowed origins needs an `Origin` header with an allowed origin: `403 origin_not_allowed` (section 4).
 6. The spool has room for the project (`429 spool_full`). The server reads no body.
 
@@ -533,16 +528,16 @@ The limits are the limits of today (`crates/ingest-core/src/limits.rs`). v1 adds
 
 | Item | Limit | When the input is larger |
 |---|---|---|
-| The body before decompression | 20 MiB (`MAX_ENVELOPE_BYTES`) | `413 body_too_large` |
-| The body after decompression | 20 MiB | `413 body_too_large` |
-| Items in one batch | 100 (`MAX_ENVELOPE_ITEMS`) | `400 too_many_items` |
+| The body before decompression | 20 MiB (`http::MAX_BATCH_BYTES`) | `413 body_too_large` |
+| The body after decompression | 20 MiB (`http::MAX_BATCH_BYTES`) | `413 body_too_large` |
+| Items in one batch | 100 (`http::MAX_BATCH_ITEMS`) | `400 too_many_items` |
 | The JSON of one item `data` | 1 MiB (`MAX_EVENT_BYTES`) | The item gets `item_too_large`. |
 | The time to send the body | 30 seconds | `408 body_timeout` |
 | A body that the server drains before an early answer | 50 MiB (`http::MAX_BODY_BYTES`) | The connection closes. |
 
 The field limits of the model also apply: 10 exceptions, 250 frames, 100 breadcrumbs, 5 context lines, 8,192 characters for a message, 64 and 200 characters for a tag key and value, and a depth of 5 for a free-form value. `docs/event-model.md`, "Size limits", has the full list. The worker cuts a value over a limit.
 
-An SDK must cut first, before it encodes the event. It must never serialize an unbounded object. One owner app (legendsverse) logged a Rollbar report of about 98 MB on 2026-11-06, and the PHP worker ran out of memory. The SDK serializer must stop at depth 5, at 1,024 characters for each free string, at 100 keys for each object, and at 1 MiB for each event.
+An SDK must cut first, before it encodes the event. It must never serialize an unbounded object. One owner app (legendsverse) logged an error report of about 98 MB on 2026-11-06, and the PHP worker ran out of memory. The SDK serializer must stop at depth 5, at 1,024 characters for each free string, at 100 keys for each object, and at 1 MiB for each event.
 
 ---
 
@@ -564,7 +559,7 @@ The worker reverses `exceptions` and `frames` into the order of the model (oldes
 
 `function` is the function that holds `line`. The frame that threw has the function that threw.
 
-A PHP backtrace names each frame with the function that the line calls. rollbar-php sends these names. An SDK must move each name to the next newer frame, as sentry-php does. Then the oldest frame (the `{main}` script) has no function. The contract suite tests this rule. Section 14 explains why the old names still matter.
+A PHP backtrace names each frame with the function that the line calls. An SDK must move each name to the next newer frame. Then the oldest frame (the `{main}` script) has no function. The contract suite tests this rule. Section 14 explains why the names matter for the grouping.
 
 ### Top-level fields
 
@@ -1191,7 +1186,7 @@ The model gets one new value in two enums. `docs/event-model.md` and `docs/event
 - `Protocol::Rustybar` (`"rustybar"`).
 - `Endpoint::Batch` (`"batch"`).
 
-Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The value `rustybar` keeps the name of protocol 1.0, because the stored events have it. The events of the Sentry and Rollbar routes keep their `source`. The dashboard reads both.
+Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The value `rustybar` keeps the name of protocol 1.0, because the stored events have it.
 
 | v1 field | Model field | Rule |
 |---|---|---|
@@ -1244,7 +1239,7 @@ Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The value `rus
 
 The gap report (gap 2, bug 1) shows that a Vite bundle such as `assets/app-3f9c2a1b.js` makes a new issue after each deploy. The grouping uses the file basename when a frame has no `module`.
 
-For a v1 event with `platform = javascript`, the normalizer fills `module` of each frame that has none. It takes the path of the URL with no origin and no query, and removes a content hash from the file name. `https://shop.example.com/build/assets/app-3f9c2a1b.js` becomes `build/assets/app.js`. The rule applies only to v1 events. No v1 browser event exists before v0.4.0, so no stored fingerprint changes. The Sentry and Rollbar routes keep the rule of today.
+For a v1 event with `platform = javascript`, the normalizer fills `module` of each frame that has none. It takes the path of the URL with no origin and no query, and removes a content hash from the file name. `https://shop.example.com/build/assets/app-3f9c2a1b.js` becomes `build/assets/app.js`. No v1 browser event exists before v0.4.0, so no stored fingerprint changed when the rule came.
 
 ### The tables do not change
 
@@ -1254,56 +1249,23 @@ For a v1 event with `platform = javascript`, the normalizer fills `module` of ea
 
 ---
 
-## 14. Grouping during the migration window
+## 14. Grouping
 
-The grouping (`crates/ingest-core/src/grouping.rs`) and `GROUPING_VERSION = 1` do not change. A v1 event gets its fingerprint from the same function as a Sentry event.
+The grouping (`crates/ingest-core/src/grouping.rs`) reads the model, so the order on the wire has no effect on the fingerprint. `GROUPING_VERSION` is 1. The fingerprint comes from the first rule that applies:
 
-For most errors, the same error sent by an old SDK and by a new SDK has the same fingerprint. The hash reads the exception type, and for each in-app frame the module (or the file basename) and the function. The new SDKs send these values in the same form as sentry-php and as the browser stack parsers.
+1. The `fingerprint` of the event. `{{ default }}` in the list means the default hash.
+2. If the event has an in-app frame: the type of each exception, and for each in-app frame the module (or the file basename) and the function. Line numbers do not count.
+3. If the event has exceptions but no in-app frame: the type and the normalized message of the newest exception (the first exception on the wire).
+4. If the event has no exception: the normalized message, from `message.template`, else from `message.formatted`.
 
-One case differs, and it is the case of the owner apps: rollbar-php, and rollbar-laravel, which sends with rollbar-php.
+These rules keep a fingerprint stable:
 
-### The rollbar-php names
+- A frame has the function that holds its line (section 10). A PHP SDK moves each name of a PHP backtrace one frame newer.
+- The hash reads a PHP 8.4 closure name such as `{closure:App\Svc::call():9}` as `{closure}`, the name of PHP 8.3. Thus a line, a folder or a PHP upgrade does not make a new issue.
+- The hash reads the module of a JavaScript frame with no content hash (section 13). Thus a new bundle name after a deploy does not make a new issue.
+- An SDK omits `in_app` when the app set no in-app rule (section 10). Then the server rule decides, and each SDK gets the same in-app frames.
 
-rollbar-php names each frame with the function that its line calls. The worker hashes these names first, and only then moves them to the frame that holds the line (`docs/event-model.md`, "Rollbar traces"). So each issue of a rollbar-laravel app has a fingerprint of the "called" names. mothtrap-php sends the "holding" names (section 10). For the example of section 10, the in-app parts of the hash are:
-
-| SDK | In-app parts |
-|---|---|
-| rollbar-laravel | `CheckoutController.php:App\Services\Payments::charge`, `Payments.php:?` |
-| mothtrap-laravel | `CheckoutController.php:App\Http\Controllers\CheckoutController::store`, `Payments.php:App\Services\Payments::charge` |
-
-The fingerprints differ. Without a bridge, each open issue of legendsverse, comicade, snapsbrew and byomailer splits into two issues on the day of the switch.
-
-### The bridge
-
-The worker already has one fallback of this type: the PHP 8.4 closure names (`Grouping::legacy`, "PHP 8.4 closure names" in `docs/event-model.md`). The bridge uses the same steps.
-
-1. For a PHP event with exception frames, the grouping also computes a second pair of hashes with the other naming form:
-   - For a v1 event (holding names): move each function name one frame toward the older end. The newest frame gets no function (`?`). This gives the rollbar-php form.
-   - For a rollbar-php event (called names): the names after the move that the worker does today. This gives the v1 form.
-2. The worker finds the issue in this order:
-   1. The issue with the fingerprint of the event.
-   2. The issue with the fingerprint of the closure fallback of today, when it applies.
-   3. The issue with the bridge fingerprint. For a v1 event, the worker writes the v1 fingerprint (and the v1 secondary hash) on this issue.
-   4. The issue with the secondary hash of the event, then with the bridge secondary hash.
-3. Step 3 runs in the write transaction of the batch, which holds the write lock. It runs only when step 1 found no issue, so the unique key on `(project_id, fingerprint)` holds.
-
-Effects:
-
-- The first mothtrap-laravel event of an error joins the old rollbar-laravel issue. The issue gets the v1 fingerprint.
-- A rollbar-laravel event of the same error after that point (an old server in a rolling deploy, a queue worker that did not restart) finds the issue by the bridge in the other direction.
-- An issue with a custom `fingerprint` needs no bridge. The SDK sends the same strings, and the hash is the same.
-- A message event (no exception) needs no bridge for the frames. rollbar-laravel hashes `message.formatted`. mothtrap-laravel sends `message.template`, and the hash prefers the template. So the bridge also computes the hash of `formatted` for a v1 message event that has a template. Step 3 uses it.
-- `issues.fingerprint` changes only on an issue that a v1 event joined. This is the rule of the closure fallback of v0.3.4. No data migration runs.
-
-The bridge applies only to `platform = php`. rollbar.js and the browser SDK both name a frame with the function that holds the line, so they need no bridge. The owner apps do not use rollbar.js today, so no browser issue exists to keep.
-
-### When the bridge goes
-
-v1.0.0 removes the Rollbar route. Then no new rollbar-php event can arrive. v1.0.0 removes the direction "rollbar-php to v1". The direction "v1 to rollbar-php" stays one more minor version, so that an issue with no event during the window still joins. Then the bridge and the closure fallback go together. The removal is in the list of PLAN.md.
-
-### The proof
-
-A contract test sends the same exception from a Laravel test app two times: one time with rollbar-laravel to the Rollbar route, and one time with mothtrap-laravel to the v1 route. The test passes when Mothtrap has one issue with two events. The same test runs for a chained exception, a queue job, a closure route and a log message.
+A second hash of all the frames lets an event join its issue when only the in-app flags changed. The worker finds the issue by the fingerprint, then by the second hash.
 
 ---
 
