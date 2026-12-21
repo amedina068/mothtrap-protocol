@@ -10,7 +10,7 @@ This repo has:
 
 The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
 
-Status: nothing is published to Packagist, npm or PyPI yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2.
+Status: nothing is published to Packagist, npm or PyPI yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2. Protocol 1.3 adds optional fields for linked exceptions and exception groups. No released server has protocol 1.3 yet. Server v0.9.0 removes the Sentry and Rollbar routes, so protocol v1 is the only ingest.
 
 ## The SDKs
 
@@ -147,7 +147,7 @@ mothtrap-protocol/
 └── docs/       RELEASING.md: the protocol tags
 ```
 
-- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.2. The owner approved version 1 on 2026-12-16.
+- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.3. The owner approved version 1 on 2026-12-16.
 - [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/mothtrap-ingest.postman_collection.json`](protocol/mothtrap-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
 - [`contract/README.md`](contract/README.md) describes the reference server, the 52 contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.

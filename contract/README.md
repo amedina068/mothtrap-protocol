@@ -99,13 +99,14 @@ It obeys `PROTOCOL.md`:
 - The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Mothtrap-Rate-Limits`.
 - The names of protocol 1.0 ("Changes in 1.1"): the key prefixes `rbs_` and `rbp_`, and the request header `Rustybar-Protocol`. Each answer has `Mothtrap-Protocol` and `Rustybar-Protocol`, and each rate-limit entry is in `Mothtrap-Rate-Limits` and in `Rustybar-Rate-Limits`.
 - Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event or one deploy.
-- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.2.
+- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.3.
 
 It is stricter than the Mothtrap server in one way. In the strict mode (the default), it validates each batch against `protocol/ingest-v1.schema.json`:
 
 - A batch that does not match at the top level gets `400 invalid_batch`.
 - An event or a deploy that does not match gets the item result `invalid_item`, with the schema path.
 - An item with no `id` gets `invalid_item`.
+- An event with an exception tree that breaks a rule of protocol 1.3 gets `invalid_item` (`PROTOCOL.md`, section 10, "Linked exceptions and exception groups"). JSON Schema cannot check these rules, so `exceptionTreeErrors` in `server.mjs` checks them. The recording proxy of the real-server backend also reports them as schema errors.
 
 Thus an SDK bug fails a test at once.
 
@@ -256,6 +257,8 @@ Each scenario of this table has a capability (see "Capabilities"). The SDK agent
 | `server_name_os` | `host_context` | Sends one message with the default options. Prints `expect.server_name`, the host name of the runtime. | `server_name` is the host name. `contexts.os.name` and `contexts.runtime.name` are there. | `node`, `python-plain`, `php-plain`, `laravel-*` |
 | `queue_overflow` | `queue_bound` | Sets the queue bound to a small number. The server holds the first request for 2 seconds. Captures 4 times the bound or more. Prints `queue_size`, `captured` and `capture_ms`. | The server gets 1 to `queue_size` events. The captures took less than 1 second. No capture threw. | `node`, `python-plain` |
 | `console_command` | `console_command` | See the table above. Can print `expect.command` when the command has another name. | See the table above. | `laravel-*` (by name), `node`, `python-plain` |
+| `exception_chain_source` | `exception_source` | Protocol 1.3. Sends one event for each chain of exceptions, for example `raise ... from cause` and an implicit context in Python, or `new Error(message, { cause })` in JavaScript. Prints `expect.chains`: for each event, the `message` of the first exception and the `sources` of the others. | Each linked exception has `mechanism.type` `chained`, the expected `source`, `exception_id` (its position) and `parent_id` (the exception before it). The first exception has `exception_id` 0. | `node`, `python-plain`, `php-plain` |
+| `exception_group` | `exception_group` | Protocol 1.3. Sends an `ExceptionGroup` or an `AggregateError` with the message `group` and the members `first` and `second`. | The first exception has `is_exception_group` true and `exception_id` 0. The two members have `parent_id` 0 and the sources `exceptions[0]` and `exceptions[1]` (or `errors[0]` and `errors[1]`), in order. | `node`, `python-plain`, `browser` |
 
 ### The server scenarios
 
@@ -284,7 +287,7 @@ Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3
 
 A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of v0.5.0. The image of `protocol/server.lock` (v0.6.0) has protocol 1.2, so the deploy scenarios run against it.
 
-- The reference backend has protocol 1.2.
+- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2, for example the image of `protocol/server.lock`.
 - The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
 
 ## The real-server backend

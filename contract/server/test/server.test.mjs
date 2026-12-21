@@ -68,7 +68,7 @@ describe("success", () => {
     );
     assert.equal(response.status, 202);
     const body = await response.json();
-    assert.equal(body.protocol, "1.2");
+    assert.equal(body.protocol, "1.3");
     assert.equal(body.project_id, 1);
     assert.equal(body.accepted, 2);
     assert.deepEqual(
@@ -78,8 +78,8 @@ describe("success", () => {
         [uuid(2), "accepted"],
       ],
     );
-    assert.equal(response.headers.get("mothtrap-protocol"), "1.2");
-    assert.equal(response.headers.get("rustybar-protocol"), "1.2");
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.3");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.3");
     assert.equal(response.headers.get("ratelimit-limit"), "1000");
     assert.equal(response.headers.get("ratelimit-remaining"), "998");
     assert.equal(response.headers.get("ratelimit-reset"), "0");
@@ -324,8 +324,8 @@ describe("item results", () => {
     const body = await response.json();
     assert.equal(body.error.code, "no_item_accepted");
     assert.equal(body.items[0].status, "rejected");
-    assert.equal(response.headers.get("mothtrap-protocol"), "1.2");
-    assert.equal(response.headers.get("rustybar-protocol"), "1.2");
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.3");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.3");
   });
 
   test("a browser key cannot send a deploy", async () => {
@@ -422,8 +422,8 @@ describe("the names of protocol 1.0", () => {
       headers: { "rustybar-protocol": "1.0" },
     });
     assert.equal(response.status, 202);
-    assert.equal(response.headers.get("mothtrap-protocol"), "1.2");
-    assert.equal(response.headers.get("rustybar-protocol"), "1.2");
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.3");
+    assert.equal(response.headers.get("rustybar-protocol"), "1.3");
     assert.match(response.headers.get("access-control-expose-headers"), /mothtrap-protocol.*rustybar-protocol/);
   });
 

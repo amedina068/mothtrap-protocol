@@ -242,7 +242,56 @@ async function queueOverflow() {
   return { queue_size: bound, captured: 20, dropped, capture_ms: captureMs };
 }
 
+/** The mechanism of a linked exception of protocol 1.3. */
+const linked = (source, id, parent) => ({ type: "chained", source, exception_id: id, parent_id: parent });
+
+/** Two chains: one with a cause, one with a cause of a cause. */
+async function exceptionChainSource() {
+  const caught = { type: "generic", handled: true, exception_id: 0 };
+  await send([
+    event({
+      platform: "javascript",
+      exceptions: [
+        { type: "Error", message: "outer cause", mechanism: caught },
+        { type: "TypeError", message: "inner", mechanism: linked("cause", 1, 0) },
+      ],
+    }),
+    event({
+      platform: "python",
+      exceptions: [
+        { type: "LookupError", message: "outer context", mechanism: caught },
+        { type: "KeyError", message: "middle", mechanism: linked("__cause__", 1, 0) },
+        { type: "ValueError", message: "inner", mechanism: linked("__context__", 2, 1) },
+      ],
+    }),
+  ]);
+  return {
+    expect: {
+      chains: [
+        { message: "outer cause", sources: ["cause"] },
+        { message: "outer context", sources: ["__cause__", "__context__"] },
+      ],
+    },
+  };
+}
+
 const scenarios = {
+  exception_chain_source: exceptionChainSource,
+  exception_group: () =>
+    send([
+      event({
+        platform: "javascript",
+        exceptions: [
+          {
+            type: "AggregateError",
+            message: "group",
+            mechanism: { type: "onunhandledrejection", handled: false, exception_id: 0, is_exception_group: true },
+          },
+          { type: "Error", message: "first", mechanism: linked("errors[0]", 1, 0) },
+          { type: "TypeError", message: "second", mechanism: linked("errors[1]", 2, 0) },
+        ],
+      }),
+    ]),
   uncaught_exit_flush: () => exitCodes("uncaught_exit_flush"),
   unhandled_rejection: () => exitCodes("unhandled_rejection"),
   scope_isolation: scopeIsolation,

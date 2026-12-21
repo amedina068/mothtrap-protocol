@@ -2,9 +2,26 @@
 
 Status: approved by the owner on 2026-12-16. This copy is the source for the SDKs in this repo. The server repo gets the same text as `docs/ingest-v1.md`.
 
-This file describes protocol 1.2. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2.
+This file describes protocol 1.3. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2. No released server has protocol 1.3 yet.
 
 Mothtrap has its own SDKs and its own ingest protocol. This file defines that protocol. Mothtrap server v0.9.0 removed the Sentry and Rollbar routes, so this protocol is the only way to send events to Mothtrap.
+
+## Changes in 1.3
+
+Protocol 1.3 adds four optional fields to `exceptions[].mechanism`: `source`, `exception_id`, `parent_id` and `is_exception_group`. With them, an event tells the kind of each link between two exceptions, and holds an exception group as a tree (section 10, "Linked exceptions and exception groups").
+
+- `source` is the attribute of the parent exception that holds the exception, for example `__cause__` or `__context__` in Python, `cause` in JavaScript, or `exceptions[0]` for a member of a group.
+- `exception_id` and `parent_id` make the list a tree. A list with no ids is a chain, as in protocol 1.2.
+- `is_exception_group` is true for an `ExceptionGroup` in Python and for an `AggregateError` in JavaScript.
+- A server of protocol 1.2 or older drops the four fields (section 15) and reads the list as a chain. Thus an SDK can send the fields to each server.
+- The schema has the four fields in `exception.mechanism` (section 11).
+- The planned item types move one minor version: `check_in` is 1.4 and `feedback` is 1.5.
+
+The fields are a protocol change, not a convention in `mechanism.data`, for these reasons:
+
+- The server model keeps `source`, `exception_id` and `parent_id` as typed fields of the mechanism (`docs/event-model.md`). A key in the free object `mechanism.data` does not go into these fields.
+- The schema can check a field. It cannot check a key in a free object.
+- Each SDK sends the same names. Before protocol 1.3, the Python SDK sent `mechanism.data.relation`, and the Node.js SDK sent no kind of link.
 
 ## Changes in 1.2
 
@@ -96,7 +113,7 @@ These words have one meaning in this file:
 | Body | One JSON object, UTF-8 (section 5). |
 | `Content-Type` | `application/json`. A browser can send `text/plain;charset=UTF-8` (section 4). Other types get `415`. |
 | `Content-Encoding` | None, `gzip` or `zstd`. |
-| Protocol header | `Mothtrap-Protocol: 1.2` (the minor version that the SDK speaks). Until server v1.0.0, the server also accepts `Rustybar-Protocol`. |
+| Protocol header | `Mothtrap-Protocol: 1.3` (the minor version that the SDK speaks). Until server v1.0.0, the server also accepts `Rustybar-Protocol`. |
 | `User-Agent` | `<sdk name>/<sdk version>`, for example `mothtrap.php.laravel/1.0.0`. A browser keeps its own `User-Agent`. |
 
 The path has no project id. The key tells the server the project.
@@ -193,9 +210,9 @@ A key that does not match `^(mt|rb)[sp]_[0-9a-f]{32}$` gets `401` with the code 
 | Action | `server` | `browser` |
 |---|---|---|
 | Send `event` items | yes | yes |
-| Send `feedback` items (protocol 1.4) | yes | yes |
+| Send `feedback` items (protocol 1.5) | yes | yes |
 | Send `deploy` items (protocol 1.2) | yes | no |
-| Send `check_in` items (protocol 1.3) | yes | no |
+| Send `check_in` items (protocol 1.4) | yes | no |
 | Send from a page in a browser (the request has an `Origin` header) | no, `403 server_key_in_browser` | yes |
 | Ask the server to fill `user.ip_address` from the client address | yes | yes |
 | Key in the query string | no | yes |
@@ -248,7 +265,7 @@ A browser sends a "simple" request with no preflight when all of these are true:
 - `Content-Type` is `text/plain;charset=UTF-8`.
 - The request has no `Authorization`, no `Content-Encoding` and no custom header.
 
-The browser SDK uses this form by default. The key goes into `?key=`. The protocol version goes into the query too: `?key=mtp_...&protocol=1.2`. The server reads a `text/plain` body on this route as JSON.
+The browser SDK uses this form by default. The key goes into `?key=`. The protocol version goes into the query too: `?key=mtp_...&protocol=1.3`. The server reads a `text/plain` body on this route as JSON.
 
 ### Preflight answers
 
@@ -381,7 +398,7 @@ The server answers `202 Accepted` when the batch has a valid shape and the serve
 
 ```json
 {
-  "protocol": "1.2",
+  "protocol": "1.3",
   "project_id": 12,
   "accepted": 1,
   "rejected": 1,
@@ -483,7 +500,7 @@ Each `202`, `422` and `429` answer has these headers:
 | `RateLimit-Limit` | The limit of the tightest bucket, in items each minute. |
 | `RateLimit-Remaining` | The whole tokens that stay in that bucket. |
 | `RateLimit-Reset` | The seconds until the bucket has one token. |
-| `Mothtrap-Protocol` | The highest protocol version of the server, for example `1.2`. |
+| `Mothtrap-Protocol` | The highest protocol version of the server, for example `1.3`. |
 | `Rustybar-Protocol` | The same value as `Mothtrap-Protocol`. The server sends it until v1.0.0. |
 
 The names are the names of the early IETF draft for rate-limit headers. Many HTTP clients read them.
@@ -628,9 +645,56 @@ A PHP backtrace names each frame with the function that the line calls. An SDK m
 | `mechanism.handled` | boolean | False when the app did not catch the exception. |
 | `mechanism.synthetic` | boolean | True when the SDK made the exception, for example from a PHP fatal error. |
 | `mechanism.data` | object | Free-form data. |
+| `mechanism.source` | string | Protocol 1.3. The attribute of the parent exception that holds this exception, for example `__cause__`, `__context__`, `cause`, `exceptions[0]` or `errors[0]`. Maximum 64 characters. |
+| `mechanism.exception_id` | integer | Protocol 1.3. The id of this exception in the event: its position in `exceptions`, from 0. |
+| `mechanism.parent_id` | integer | Protocol 1.3. The `exception_id` of the parent exception. |
+| `mechanism.is_exception_group` | boolean | Protocol 1.3. True when the exception is a group of exceptions, for example an `ExceptionGroup` in Python or an `AggregateError` in JavaScript. |
 | `frames` | array | 0 to 250 frames, newest first. |
 
 Each exception has `type`, `message`, or both.
+
+### Linked exceptions and exception groups (protocol 1.3)
+
+An exception can link to other exceptions. A cause is a link to one older exception, for example `__cause__` in Python or `cause` in JavaScript. A group links to each of its members. The list `exceptions` holds this tree.
+
+When an event has more than one exception, an SDK of protocol 1.3 obeys these rules:
+
+1. The first exception is the exception that the app caught. Its `mechanism` has `exception_id` 0 and no `parent_id`. If the SDK has no mechanism for it, it sends `{"type": "generic", "exception_id": 0}`.
+2. Each other exception has a `mechanism` with the `type` `chained`, an `exception_id`, a `parent_id` and a `source`. It can also have `handled`.
+3. The SDK walks the tree depth first. It adds an exception, then each member of its group in the order of the group, then its cause. Each member and each cause gets the same walk.
+4. `exception_id` is the position of the exception in the list, from 0. Thus `parent_id` is always less than `exception_id`.
+5. The SDK keeps the first 10 exceptions of the walk. A parent comes before its links, so each `parent_id` names an exception of the list.
+6. The SDK does not add an exception two times. Thus a loop of causes ends.
+
+With one exception, the SDK omits `source`, `exception_id` and `parent_id`. An exception group with no member still has `is_exception_group` true.
+
+In Python, the SDK follows `__cause__` first. If the exception has no cause, the SDK follows `__context__`, unless `__suppress_context__` is true.
+
+| Language | Link | `source` |
+|---|---|---|
+| Python | `raise error from cause` | `__cause__` |
+| Python | An exception during the handling of another exception | `__context__` |
+| Python | A member of an `ExceptionGroup` | `exceptions[<index>]` |
+| JavaScript | `new Error(message, { cause })` | `cause` |
+| JavaScript | A member of an `AggregateError` | `errors[<index>]` |
+| PHP | `$exception->getPrevious()` | `previous` |
+
+For example, the code raised a Python `ExceptionGroup` with two members from a `ConnectionError`:
+
+```json
+"exceptions": [
+  { "type": "ExceptionGroup", "message": "checkout failed (2 sub-exceptions)", "mechanism": { "type": "excepthook", "handled": false, "exception_id": 0, "is_exception_group": true } },
+  { "type": "ValueError", "message": "bad card", "mechanism": { "type": "chained", "source": "exceptions[0]", "exception_id": 1, "parent_id": 0 } },
+  { "type": "TimeoutError", "message": "bank timeout", "mechanism": { "type": "chained", "source": "exceptions[1]", "exception_id": 2, "parent_id": 0 } },
+  { "type": "ConnectionError", "message": "bank down", "mechanism": { "type": "chained", "source": "__cause__", "exception_id": 3, "parent_id": 0 } }
+]
+```
+
+A server of protocol 1.3 copies the four fields into the model (section 13). If the event has no `exception_id`, the server reads the list as a chain: the parent of each exception is the exception before it.
+
+The grouping does not change (section 14). It hashes each exception of the list, also each member of a group. Thus a group with other members makes another issue.
+
+The contract scenarios `exception_chain_source` and `exception_group` test these rules.
 
 ### `frames[]`
 
@@ -841,7 +905,7 @@ The server repo gets `docs/ingest-v1.schema.json` (JSON Schema draft 2020-12). T
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/amedina068/mothtrap-protocol/raw/main/protocol/ingest-v1.schema.json",
-  "title": "Mothtrap ingest batch, protocol 1.2",
+  "title": "Mothtrap ingest batch, protocol 1.3",
   "type": "object",
   "required": ["sent_at", "sdk", "items"],
   "properties": {
@@ -983,7 +1047,11 @@ The server repo gets `docs/ingest-v1.schema.json` (JSON Schema draft 2020-12). T
             "type": { "type": "string", "maxLength": 64 },
             "handled": { "type": "boolean" },
             "synthetic": { "type": "boolean" },
-            "data": { "type": "object" }
+            "data": { "type": "object" },
+            "source": { "type": "string", "maxLength": 64 },
+            "exception_id": { "type": "integer", "minimum": 0 },
+            "parent_id": { "type": "integer", "minimum": 0 },
+            "is_exception_group": { "type": "boolean" }
           }
         },
         "frames": { "$ref": "#/$defs/frames" }
@@ -1106,8 +1174,8 @@ All item types use the same batch, the same key and the same answers. A server t
 |---|---|---|---|---|
 | `event` | 1.0 | v0.4.0 | server, browser | Errors and log messages. |
 | `deploy` | 1.2 | v0.6.0 | server | A release went to an environment. |
-| `check_in` | 1.3 | v0.6 or later | server | A cron or a scheduled task started, passed or failed. |
-| `feedback` | 1.4 | v0.6 or later | server, browser | A user wrote what happened. |
+| `check_in` | 1.4 | later | server | A cron or a scheduled task started, passed or failed. |
+| `feedback` | 1.5 | later | server, browser | A user wrote what happened. |
 | `log` | later | not planned | server | Log lines as a product, in the OTel log data model. |
 | `session` | later | not planned | server, browser | Release health (crash-free sessions). |
 | `attachment` | later | not planned | server | A file with an event. |
@@ -1161,7 +1229,7 @@ The server checks a deploy before it accepts it. A deploy with no valid `release
 
 The commit of an event comes from its release only. An event has no commit field. The order is: the commit of a deploy of the release, then a SHA in the release name, then nothing. Thus an app gets commit links when it sends a deploy with a commit, or when it uses the commit SHA as the release name.
 
-### `check_in` (protocol 1.3)
+### `check_in` (protocol 1.4)
 
 ```json
 {
@@ -1185,7 +1253,7 @@ The commit of an event comes from its release only. An event has no commit field
 - A scheduler task finds a missed run and a run over `max_runtime_minutes`. It writes an `issue_signals` row, so the alerts of today send it.
 - The Laravel SDK adds a schedule macro: `$schedule->command('comics:import')->daily()->mothtrapMonitor()`.
 
-### `feedback` (protocol 1.4)
+### `feedback` (protocol 1.5)
 
 ```json
 {
@@ -1238,7 +1306,7 @@ Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The value `rus
 | `exceptions[].type` | `exception.values[].type` | |
 | `exceptions[].message` | `exception.values[].value` | |
 | `exceptions[].module` | `exception.values[].module` | |
-| `exceptions[].mechanism` | `exception.values[].mechanism` | `type`, `handled`, `synthetic`, `data`. |
+| `exceptions[].mechanism` | `exception.values[].mechanism` | `type`, `handled`, `synthetic`, `data`. Protocol 1.3 adds `source`, `exception_id`, `parent_id` and `is_exception_group`. |
 | `exceptions[].frames` (newest first) | `exception.values[].stacktrace.frames` (oldest first) | The worker reverses the list. |
 | `stacktrace.frames` (newest first) | `stacktrace.frames` (oldest first) | The worker reverses the list. |
 | `frames[].function` | `function` | |
@@ -1311,7 +1379,7 @@ A second hash of all the frames lets an event join its issue when only the in-ap
 | Number | Where | Example |
 |---|---|---|
 | The major version of the protocol | The path | `/api/ingest/v1/` |
-| The minor version of the protocol | The header `Mothtrap-Protocol`, both ways | `1.0`, `1.1`, `1.2` |
+| The minor version of the protocol | The header `Mothtrap-Protocol`, both ways | `1.0`, `1.1`, `1.2`, `1.3` |
 
 The Mothtrap version (v0.5.0) and the SDK versions (1.2.3) are separate numbers. Each SDK README gives the oldest protocol minor that it needs and the oldest Mothtrap version that has it.
 

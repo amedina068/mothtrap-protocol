@@ -39,6 +39,8 @@
     "in_app_rule",
     "host_context",
     "queue_bound",
-    "console_command"
+    "console_command",
+    "exception_source",
+    "exception_group"
   ]
 }
