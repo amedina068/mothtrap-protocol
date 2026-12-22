@@ -4,7 +4,7 @@ Status: approved by the owner on 2026-12-16. This copy is the source for the SDK
 
 This file describes protocol 1.3. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2. No released server has protocol 1.3 yet.
 
-Mothtrap has its own SDKs and its own ingest protocol. This file defines that protocol. Mothtrap server v0.9.0 removed the Sentry and Rollbar routes, so this protocol is the only way to send events to Mothtrap.
+Mothtrap has its own SDKs and its own ingest protocol. This file defines that protocol.
 
 ## Changes in 1.3
 
