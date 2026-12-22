@@ -4,9 +4,17 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-22
+
+No protocol change. Protocol 1.3 stays the same.
+
 ### Changed
 
 - `protocol/server.lock` pins server `v0.9.0` with protocol `1.3` and the digest of the image `ghcr.io/amedina068/mothtrap:0.9.0`. `scripts/check-schema.mjs` compares the schema with the copy of v0.9.0 again.
+
+### Removed
+
+- The note that server v0.9.0 removed the Sentry and Rollbar routes, in `README.md` and in the introduction of `PROTOCOL.md`.
 
 ## [1.3.0] - 2026-12-21
 
