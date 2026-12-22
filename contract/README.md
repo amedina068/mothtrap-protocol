@@ -285,9 +285,9 @@ Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3
 
 ### Scenarios of a newer protocol
 
-A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of v0.5.0. The image of `protocol/server.lock` (v0.6.0) has protocol 1.2, so the deploy scenarios run against it.
+A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of v0.5.0. The image of `protocol/server.lock` (v0.9.0) has protocol 1.3, so the deploy scenarios and the scenarios of protocol 1.3 run against it.
 
-- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2, for example the image of `protocol/server.lock`.
+- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2, for example the image of v0.6.0.
 - The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
 
 ## The real-server backend

@@ -10,7 +10,7 @@ This repo has:
 
 The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
 
-Status: nothing is published to Packagist, npm or PyPI yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2. Protocol 1.3 adds optional fields for linked exceptions and exception groups. No released server has protocol 1.3 yet. Server v0.9.0 removes the Sentry and Rollbar routes, so protocol v1 is the only ingest.
+Status: nothing is published to Packagist, npm or PyPI yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2. Protocol 1.3 adds optional fields for linked exceptions and exception groups. Server v0.9.0 is the first server with protocol 1.3. It also removes the Sentry and Rollbar routes, so protocol v1 is the only ingest.
 
 ## The SDKs
 
