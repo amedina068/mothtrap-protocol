@@ -41,12 +41,12 @@ Protocol 1.1 changed the schema. Server v0.5.0 is the first release with the sch
 
 Protocol 1.2 changed the schema again. Server v0.6.0 is the first release with the schema of 1.2, so `protocol` is `1.2`, `server_tag` is `v0.6.0` and `image_digest` is the digest of its image.
 
-Protocol 1.3 changes the schema again. No server release has the schema of 1.3 yet, so `server.lock` stays on `v0.6.0`. Until a server release has it, `scripts/check-schema.mjs` checks only the `$id`.
+Protocol 1.3 changes the schema again. Server v0.9.0 is the first release with the schema of 1.3, so `protocol` is `1.3`, `server_tag` is `v0.9.0` and `image_digest` is the digest of its image.
 
 ## Before SDK 1.0.0
 
 `PLAN.md` gives the gates:
 
-- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The lock is the release `v0.6.0` (protocol 1.2). The last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
+- The contract suite passes against the Mothtrap image of `protocol/server.lock`. The lock is the release `v0.9.0` (protocol 1.3). The last lock of protocol 1.2 was `v0.6.0`, the last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
 - Two owner apps ran the SDKs in production for two weeks.
 - The README of each package has the support table.
