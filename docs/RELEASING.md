@@ -24,8 +24,8 @@ The first tag is `protocol-v1.0.0`. The first tag of protocol 1.1 is `protocol-v
 3. Tag the commit on `main` and push the tag:
 
    ```sh
-   git tag protocol-v1.3.0
-   git push origin protocol-v1.3.0
+   git tag protocol-v1.3.1
+   git push origin protocol-v1.3.1
    ```
 
 4. Create a GitHub release for the tag, with the notes of its `CHANGELOG.md` section.
