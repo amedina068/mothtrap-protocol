@@ -4,7 +4,9 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
-Protocol 1.3. The next tag is `protocol-v1.3.0`. No released server has protocol 1.3 yet. Mothtrap server v0.9.0 removes the Sentry and Rollbar routes. After the tag, the server can copy the new `PROTOCOL.md` with no Sentry or Rollbar text.
+## [1.3.0] - 2026-12-21
+
+Protocol 1.3. Mothtrap server v0.9.0 removes the Sentry and Rollbar routes, and copies this `PROTOCOL.md` with no Sentry or Rollbar text.
 
 ### Added
 
