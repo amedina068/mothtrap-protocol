@@ -1,5 +1,6 @@
 // What the outage scenarios share (PROTOCOL.md, section 7, "The outage pause").
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 
 /** The length of the pause in the scenarios. The driver gets it as MOTHTRAP_OUTAGE_PAUSE_MS. */
 export const PAUSE_MS = 2000;
@@ -31,13 +32,34 @@ export const textsOf = (post) => (post.batch?.items ?? []).map((item) => item.da
 
 /** Each request of the list has exactly this message text. */
 export function assertTexts(posts, text) {
-  for (const post of posts) assert.deepEqual(textsOf(post), [text]);
+  for (const post of posts) {
+    const texts = textsOf(post);
+    assert.ok(texts.length === 1 && texts[0] === text, `each request has only the message "${text}", got "${texts.join(", ")}"`);
+  }
+}
+
+/** The requests have these message texts, in this order. */
+export function assertSent(posts, expected, rule) {
+  const sent = posts.flatMap(textsOf);
+  assert.ok(isDeepStrictEqual(sent, expected), `${rule}: expected "${expected.join(", ")}", got "${sent.join(", ")}"`);
+}
+
+/** The server gave these statuses, in this order. */
+export function assertStatuses(posts, expected, rule) {
+  const statuses = posts.map((post) => post.status);
+  assert.ok(isDeepStrictEqual(statuses, expected), `${rule}: expected ${expected.join(", ")}, got ${statuses.join(", ")}`);
+}
+
+/** The time that the app waited for the captures and the flush: 2 seconds, and a margin for a slow computer. */
+export function assertAppTime(ctx) {
+  const { app_ms: ms } = ctx.output;
+  assert.ok(typeof ms === "number" && ms <= 2250, `one flush has one limit of 2 seconds for all its requests, but the app waited ${ms} ms`);
 }
 
 /** No request has an item that the app captured during a pause. */
 export function assertNoPausedItem(ctx) {
   const paused = ctx.posts.flatMap(textsOf).filter((text) => text?.startsWith("outage paused"));
-  assert.deepEqual(paused, [], "the SDK drops the items of the pause, and never sends them");
+  assert.equal(paused.length, 0, `the SDK drops the items of the pause, and never sends them, got "${paused.join(", ")}"`);
 }
 
 /**
@@ -45,10 +67,14 @@ export function assertNoPausedItem(ctx) {
  * pause, the server is back and accepts the 3 messages.
  */
 export function assertPauseThenRecovery(ctx, status) {
-  assert.equal(ctx.output.ok, true);
+  assert.equal(ctx.output.ok, true, "the app works during an outage");
   assertNoPausedItem(ctx);
-  assert.deepEqual(ctx.posts.map((post) => post.status), [status, 202, 202, 202]);
-  assert.deepEqual(ctx.posts.flatMap(textsOf), ["outage first", "outage back 1", "outage back 2", "outage back 3"]);
+  assertSent(
+    ctx.posts,
+    ["outage first", "outage back 1", "outage back 2", "outage back 3"],
+    `the answer ${status} gets no retry and starts a pause, and the SDK sends again after the pause`,
+  );
+  assertStatuses(ctx.posts, [status, 202, 202, 202], "the server is back after the pause");
   assertAfterPause(ctx.posts[0], ctx.posts[1]);
 }
 

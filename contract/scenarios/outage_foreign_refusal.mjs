@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assertAfterPause, assertNoPausedItem, PAUSE_MS, textsOf } from "../runner/outage.mjs";
+import { assertAfterPause, assertNoPausedItem, assertSent, assertStatuses, PAUSE_MS } from "../runner/outage.mjs";
 
 export default {
   name: "outage_foreign_refusal",
@@ -12,10 +12,14 @@ export default {
     { status: 403, html: true },
   ],
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     assertNoPausedItem(ctx);
-    assert.deepEqual(ctx.posts.flatMap(textsOf), ["outage first", "outage probe", "outage back"]);
-    assert.deepEqual(ctx.posts.map((post) => post.status), [404, 403, 202]);
+    assertSent(
+      ctx.posts,
+      ["outage first", "outage probe", "outage back"],
+      "a refusal with no Mothtrap error code starts a pause and does not turn off the SDK",
+    );
+    assertStatuses(ctx.posts, [404, 403, 202], "the server is back after the second pause");
     assertAfterPause(ctx.posts[0], ctx.posts[1]);
     assertAfterPause(ctx.posts[1], ctx.posts[2]);
   },

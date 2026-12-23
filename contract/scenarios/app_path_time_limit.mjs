@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { APP_PATH } from "../runner/outage.mjs";
-
-const LIMIT_MS = 2000;
-const MARGIN_MS = 250;
+import { APP_PATH, assertAppTime } from "../runner/outage.mjs";
 
 export default {
   name: "app_path_time_limit",
@@ -12,13 +9,10 @@ export default {
   faults: [{ delayMs: 10_000 }, { delayMs: 10_000 }, { delayMs: 10_000 }],
   settleMs: 500,
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
-    const { captured, app_ms: ms } = ctx.output;
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
+    const { captured } = ctx.output;
     assert.ok(Number.isInteger(captured) && captured > 100, `captured is ${captured}, expected more than 100`);
-    assert.ok(
-      typeof ms === "number" && ms <= LIMIT_MS + MARGIN_MS,
-      `the app waited ${ms} ms, the limit is ${LIMIT_MS + MARGIN_MS} ms`,
-    );
-    assert.equal(ctx.posts.length, 1, `expected 1 request, got ${ctx.posts.length}`);
+    assertAppTime(ctx);
+    assert.equal(ctx.posts.length, 1, `a timeout starts a pause, so the SDK sends no second batch: expected 1 request, got ${ctx.posts.length}`);
   },
 };

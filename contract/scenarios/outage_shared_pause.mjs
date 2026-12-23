@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assertAfterPause, assertNoPausedItem, PAUSE_MS, textsOf } from "../runner/outage.mjs";
+import { assertAfterPause, assertNoPausedItem, assertStatuses, PAUSE_MS, textsOf } from "../runner/outage.mjs";
 
 const down = { status: 503, code: "cannot_store", retryAfter: 0 };
 
@@ -12,16 +12,16 @@ export default {
   faults: [down, { ...down, delayMs: 500 }],
   settleMs: 1000,
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     const { processes } = ctx.output;
     assert.ok(Number.isInteger(processes) && processes >= 2, `processes is ${processes}, expected 2 or more`);
     assertNoPausedItem(ctx);
     const texts = ctx.posts.flatMap(textsOf);
-    assert.equal(ctx.posts.length, 3, `expected 3 requests, got ${ctx.posts.length}: ${texts.join(", ")}`);
-    assert.equal(texts[0], "outage first");
+    assert.equal(ctx.posts.length, 3, `the processes share the pause, and one process sends the probe: expected 3 requests, got ${ctx.posts.length}: ${texts.join(", ")}`);
+    assert.equal(texts[0], "outage first", "the first process sends before the pause");
     assert.match(texts[1], /^outage probe \d+$/, "one process sends the probe");
-    assert.equal(texts[2], "outage back");
-    assert.deepEqual(ctx.posts.map((post) => post.status), [503, 503, 202]);
+    assert.equal(texts[2], "outage back", "one process sends after the new pause");
+    assertStatuses(ctx.posts, [503, 503, 202], "the server is back after the second pause");
     assertAfterPause(ctx.posts[0], ctx.posts[1]);
     assertAfterPause(ctx.posts[1], ctx.posts[2]);
   },

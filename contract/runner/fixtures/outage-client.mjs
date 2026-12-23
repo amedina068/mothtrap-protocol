@@ -107,8 +107,35 @@ class IgnoresSlowServer extends OutageClient {
   }
 }
 
-/** It gives 2 seconds to each batch, not to the flush, and has no pause. */
-class LimitForEachBatch extends NoPause {
+class LongTimeout extends OutageClient {
+  deadline() {
+    return Date.now() + 5000;
+  }
+}
+
+class IgnoresRetryAfter extends OutageClient {
+  startPause() {
+    super.startPause(0);
+  }
+}
+
+/** A second start of a pause replaces the first one. */
+class ShortensPause extends MemoryStore {
+  startPause(until) {
+    this.clear();
+    super.startPause(until);
+  }
+}
+
+/** It reads the full answer, with no limit of 64 KiB. */
+class ReadsLargeAnswers extends OutageClient {
+  outcome(answer) {
+    return answer.status === 202 ? "done" : super.outcome(answer);
+  }
+}
+
+/** It gives 2 seconds to each request, not to the flush. */
+class LimitForEachRequest extends OutageClient {
   send(items, options) {
     return super.send(items, { ...options, deadline: this.deadline() });
   }
@@ -122,10 +149,11 @@ class EachProcessProbes extends FileStore {
 
 const background = { appPath: false };
 const appPath = { appPath: true };
+const oneStore = new MemoryStore();
 
 const variants = {
   background: () => new OutageClient(background),
-  app_path: (store) => new OutageClient({ ...appPath, store }),
+  app_path: (options) => new OutageClient({ ...appPath, ...options }),
   no_pause: () => new NoPause(background),
   pauses_one_time: () => new PausesOneTime(background),
   short_pause: () => new ShortPause(background),
@@ -140,15 +168,20 @@ const variants = {
   keeps_queue: () => new KeepsQueue(background),
   ignores_slow_server: () => new IgnoresSlowServer(appPath),
   retries_on_app_path: () => new RetriesOnAppPath(appPath),
-  limit_for_each_batch: () => new LimitForEachBatch(appPath),
+  long_timeout: () => new LongTimeout(appPath),
+  limit_for_each_request: () => new LimitForEachRequest(appPath),
+  ignores_retry_after: () => new IgnoresRetryAfter(background),
+  shortens_pause: () => new OutageClient({ ...appPath, store: new ShortensPause() }),
+  reads_large_answers: () => new ReadsLargeAnswers(background),
+  one_store_for_all_cases: (options) => new OutageClient({ ...appPath, store: oneStore, ...options }),
   pause_in_memory: () => new OutageClient({ ...appPath, store: new MemoryStore() }),
-  each_process_probes: (store) =>
+  each_process_probes: ({ store } = {}) =>
     new OutageClient({ ...appPath, store: store ? new EachProcessProbes(store.folder) : undefined }),
 };
 
 const [variant, scenario, folder, text] = process.argv.slice(2);
 if (scenario === "--child") {
-  const client = variants[variant](new FileStore(folder));
+  const client = variants[variant]({ store: new FileStore(folder) });
   client.capture(text);
   await client.flush();
 } else {

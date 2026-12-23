@@ -9,8 +9,8 @@ export default {
   pauseMs: PAUSE_MS,
   faults: [{ status: 403, code: "key_disabled" }],
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     assert.equal(ctx.posts.length, 1, `the SDK sends nothing after the refusal, got ${ctx.posts.length} requests`);
-    assert.equal(ctx.posts[0].status, 403);
+    assert.equal(ctx.posts[0].status, 403, "Mothtrap refuses the key");
   },
 };

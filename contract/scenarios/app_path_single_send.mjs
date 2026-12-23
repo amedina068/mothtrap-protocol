@@ -9,8 +9,8 @@ export default {
   faults: [{ status: 503, code: "cannot_store", retryAfter: 0 }],
   settleMs: 1500,
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
-    assert.equal(ctx.posts.length, 1, `expected 1 request, got ${ctx.posts.length}`);
-    assert.equal(ctx.events.length, 0);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
+    assert.equal(ctx.posts.length, 1, `an SDK on the app path never retries: expected 1 request, got ${ctx.posts.length}`);
+    assert.equal(ctx.events.length, 0, "the SDK drops the batch");
   },
 };

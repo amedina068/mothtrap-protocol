@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assertAfterPause, assertTexts, failedSend, PAUSE_MS, requestsOfOneFailure, textsOf } from "../runner/outage.mjs";
+import { assertAfterPause, assertSent, assertTexts, failedSend, PAUSE_MS, requestsOfOneFailure } from "../runner/outage.mjs";
 
 export default {
   name: "outage_queue",
@@ -9,10 +9,10 @@ export default {
   pauseMs: PAUSE_MS,
   faults: (driver) => failedSend(driver).map((fault, index) => (index === 0 ? { ...fault, delayMs: 500 } : fault)),
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     const first = requestsOfOneFailure(ctx.driver);
     assertTexts(ctx.posts.slice(0, first), "outage first");
-    assert.deepEqual(ctx.posts.slice(first).flatMap(textsOf), ["outage back"], "the SDK sends no item that waited");
+    assertSent(ctx.posts.slice(first), ["outage back"], "the SDK drops the items that wait when a pause starts");
     assertAfterPause(ctx.posts[first - 1], ctx.posts[first]);
   },
 };

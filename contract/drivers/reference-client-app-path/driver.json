@@ -7,7 +7,9 @@
     "node",
     "contract/drivers/reference-client-app-path/run.mjs"
   ],
-  "scenarios": [],
+  "scenarios": [
+    "sdk_never_throws"
+  ],
   "capabilities": [
     "app_path",
     "outage_pause",

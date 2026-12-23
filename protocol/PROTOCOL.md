@@ -558,6 +558,14 @@ The rules depend on the code that sends: the app path or a background sender (se
 
 A valid Mothtrap body of a `2xx` is a JSON object with the list `items` (section 6). The SDK does not follow a redirect.
 
+### The limits for an answer
+
+An outage often gives an answer from a proxy. These limits apply to each answer, also to an error answer:
+
+- The SDK reads 64 KiB at most of the body. A larger body is not a valid Mothtrap body and has no Mothtrap error code. The SDK then closes the connection.
+- The SDK ignores a `Retry-After` that is not a non-negative integer or a valid HTTP date.
+- If the answer has no Mothtrap error code (section 6), the SDK uses 1 hour at most from `Retry-After`. This limit applies to each wait: before a retry, for a rate limit and for an outage pause. The entries of `Mothtrap-Rate-Limits` keep their value.
+
 While a `Retry-After` or a `Mothtrap-Rate-Limits` entry is active, the SDK drops new items of the blocked types. It does not queue them. It counts the dropped items. A later protocol version can send these counts to the server.
 
 ### The app path
@@ -572,9 +580,11 @@ These rules apply to a PHP web request, a PHP queue worker and a PHP command. A 
 
 ### The background sender
 
-A background sender tries at most 3 retries. Then it drops the batch. The wait before a retry:
+A background sender tries at most 3 retries. Then it drops the batch. One request has a total timeout of 10 seconds at most, with the body of the answer included. A timeout is a failed send.
 
-1. If the answer has `Retry-After`, the SDK waits that number of seconds. An SDK also accepts an HTTP date.
+The wait before a retry:
+
+1. If the answer has a valid `Retry-After`, the SDK waits for that time.
 2. Else the SDK waits 1 second, then 2, then 4. It uses full jitter: a random wait between 0 and that value.
 
 ### The outage pause
@@ -583,13 +593,21 @@ A background sender tries at most 3 retries. Then it drops the batch. The wait b
 2. When a pause starts, the SDK drops the items that wait in the queue or for a retry, and counts them. It never sends them after the pause.
 3. During the pause, the SDK drops new items, counts them and opens no connection.
 4. After the pause, one send is the probe. The probe is one request with no retry. If its answer starts a pause, the new pause starts at once. Else normal operation starts again.
-5. If the answer has `Retry-After` or `Mothtrap-Rate-Limits`, the longer of the two waits wins.
+5. If the answer has `Retry-After` or `Mothtrap-Rate-Limits`, the longer of the two waits wins. A second start of a pause never makes the active pause shorter, for example when a flush is slow and also fails.
 6. The SDK writes one log line when a pause starts, not one line for each dropped item. This line never goes to a log channel that sends to Mothtrap.
-7. An explicit command of a user, for example `mothtrap:test` or `mothtrap:deploy`, ignores the pause and shows the result.
+7. An explicit command of a user, for example `mothtrap:test` or `mothtrap:deploy`, ignores the pause. It shows the status of the answer and the time of the request. On the app path, it shows a warning when the time is more than 1 second, because such a flush starts a pause.
+
+The log line of a pause has this content:
+
+- The host of the Mothtrap URL. The line never has the key.
+- The cause: the HTTP status, a network error, a timeout, or the time of a slow flush.
+- For a `3xx`, the host of its `Location`.
+- The length of the pause.
+- The fact that the SDK drops the events until the end of the pause.
 
 In PHP, a process often lives for one request only. Thus the pause is in a state store that all the processes of the app share, for example the Laravel cache:
 
-- One process only sends the probe. The other processes continue the pause until the result is known. If the process of the probe ends with no result, another process can send a new probe after a short time limit.
+- One process only sends the probe. The other processes continue the pause until the result is known. If the process of the probe ends with no result, another process can send a new probe after 15 seconds. Only one process takes it over. This time is longer than each request timeout.
 - If the store is down or slow, the SDK uses the memory of the process. A fault of the store never reaches the app and never adds a wait on each event.
 
 ### A fault in the SDK

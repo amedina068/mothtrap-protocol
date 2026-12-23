@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assertNoPausedItem, assertTexts, PAUSE_MS } from "../runner/outage.mjs";
+import { assertNoPausedItem, assertStatuses, assertTexts, PAUSE_MS } from "../runner/outage.mjs";
 
 export default {
   name: "outage_proxy_error",
@@ -10,9 +10,9 @@ export default {
   faults: [{ status: 522, html: true }],
   settleMs: 1500,
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     assertNoPausedItem(ctx);
-    assert.deepEqual(ctx.posts.map((post) => post.status), [522]);
+    assertStatuses(ctx.posts, [522], "a 5xx that is not in the retry table gets no retry and starts a pause");
     assertTexts(ctx.posts, "outage first");
   },
 };

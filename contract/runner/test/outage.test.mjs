@@ -42,13 +42,15 @@ const PAUSE = [
   "outage_redirect",
   "outage_foreign_refusal",
   "outage_key_refused",
+  "outage_large_answer",
+  "outage_retry_after",
 ];
-const APP_PATH = ["app_path_single_send", "app_path_time_limit", "app_path_slow_server"];
+const APP_PATH = ["app_path_single_send", "app_path_time_limit", "app_path_split_limit", "app_path_slow_server"];
 
 /** The variant of the client, its capabilities, the scenarios that pass, and the failure of each other scenario. */
 const cases = [
   ["background", [], [...PAUSE, "outage_queue"], {}],
-  ["app_path", ["app_path"], [...PAUSE, ...APP_PATH, "outage_shared_pause"], {}],
+  ["app_path", ["app_path"], [...PAUSE, ...APP_PATH, "outage_shared_pause", "sdk_never_throws"], {}],
   [
     "no_pause",
     [],
@@ -77,7 +79,17 @@ const cases = [
   ["keeps_queue", [], ["outage_recovery"], { outage_queue: /outage waiting 1/ }],
   ["ignores_slow_server", ["app_path"], ["app_path_single_send"], { app_path_slow_server: /drops the items of the pause/ }],
   ["retries_on_app_path", ["app_path"], [], { app_path_single_send: /expected 1 request, got 2/ }],
-  ["limit_for_each_batch", ["app_path"], ["app_path_single_send"], { app_path_time_limit: /the app waited \d+ ms/ }],
+  ["long_timeout", ["app_path"], ["app_path_single_send"], { app_path_time_limit: /the app waited 5\d+ ms/ }],
+  [
+    "limit_for_each_request",
+    ["app_path"],
+    ["app_path_single_send", "app_path_time_limit"],
+    { app_path_split_limit: /the app waited [23]\d+ ms/ },
+  ],
+  ["ignores_retry_after", [], ["outage_pause"], { outage_retry_after: /the longer of the two waits wins, .* got 7 requests/ }],
+  ["shortens_pause", ["app_path"], ["outage_pause"], { outage_retry_after: /the longer of the two waits wins, .* got 4 requests/ }],
+  ["reads_large_answers", [], ["outage_html_answer"], { outage_large_answer: /drops the items of the pause/ }],
+  ["one_store_for_all_cases", ["app_path"], ["app_path_single_send"], { sdk_never_throws: /new, empty state store for each case.*got 0/ }],
   ["pause_in_memory", ["app_path"], ["outage_pause"], { outage_shared_pause: /drops the items of the pause/ }],
   ["each_process_probes", ["app_path"], ["outage_pause"], { outage_shared_pause: /expected 3 requests, got \d+: .*probe \d, outage probe \d/ }],
 ];

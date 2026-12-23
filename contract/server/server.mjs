@@ -599,6 +599,12 @@ export function createReferenceServer(options = {}) {
         return;
       }
     }
+    if (fault?.largeBytes) {
+      entry.status = fault.status ?? 202;
+      res.writeHead(entry.status, { ...cors, "content-type": "application/json" });
+      res.end(JSON.stringify({ accepted: 0, rejected: 0, items: [], padding: "x".repeat(fault.largeBytes) }));
+      return;
+    }
     if (fault?.html) {
       entry.status = fault.status ?? 200;
       const location = fault.location ? { location: fault.location } : {};

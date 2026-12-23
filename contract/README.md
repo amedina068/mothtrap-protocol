@@ -138,6 +138,7 @@ A fault is one of these objects:
 | `{"dropResponse": true}` | Keeps the items, then closes the connection with no answer. |
 | `{"delayMs": 10000}` | Waits, then answers as usual. With `status`, it answers the error after the wait. |
 | `{"html": true}` | Answers `200` with an HTML page. `status` changes the status. `location` sets the header `Location`. |
+| `{"largeBytes": 262144}` | Answers `202` with a JSON body that has an empty list `items` and a text of this size. `status` changes the status. |
 
 ## Run the suite in an SDK repo
 
@@ -170,6 +171,7 @@ The runner reads the drivers of the SDK repo and the scenarios of the pinned tag
 3. Make the command run one scenario. The runner adds the scenario name as the last argument.
 4. At the end, print one JSON line on stdout, for example `{"ok": true}`. Some scenarios read more fields (see below).
 5. Exit with code 0. A code that is not 0 fails the scenario.
+6. Start each scenario run with a new, empty state store, and delete it at the end. Else the outage pause or the turn-off of one run stops the sends of the next run.
 
 The runner gives the command these environment variables:
 
@@ -242,7 +244,7 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 | `browser_origin_not_allowed` | Uses the key `MOTHTRAP_ORIGIN_BROWSER_KEY` on a page with an origin that is not in its list. Sends 3 events, one flush for each. Prints `sdk_errors`. | One request, and it gets `403 origin_not_allowed`. No request after it. `sdk_errors` = 1. On the real server, the scenario needs the origin key (below). |
 | `vue_error_handler` | A component `CheckoutForm` throws. The app has its own `errorHandler`. Prints `previous_handler_called`. | The event has the component and the lifecycle. The old handler ran. |
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
-| `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. Use a new client with a new state store for each case. Else the outage pause of the first case stops the sends of the other cases, and they prove nothing. |
+| `sdk_never_throws` | Sends one event with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. The server gets exactly 2 requests on the app path, and 2 or more from a background sender. Use a new client with a new, empty state store for each case. Else the outage pause of the first case stops the sends of the other cases. |
 
 ### The opt-in scenarios of a server SDK
 
@@ -265,6 +267,8 @@ Each scenario of this table has a capability (see "Capabilities"). The SDK agent
 
 These scenarios test the rules of `PROTOCOL.md`, section 7, "The app path" and "The outage pause". The driver sends each message with one capture and one flush. The text of each message must be exact, because the check reads it. "Wait" means: sleep for `MOTHTRAP_OUTAGE_PAUSE_MS` plus 500 ms.
 
+Start each scenario run with a new, empty state store, and delete it at the end. In `outage_shared_pause`, only the processes of that run share it.
+
 | Scenario | Capability | What the driver does | Passes when |
 |---|---|---|---|
 | `outage_pause` | `outage_pause` | Sends `outage first`. The server answers `503`. Sends `outage paused 1`, `outage paused 2` and `outage paused 3`. Prints `paused_ms`, the time of the last 3 captures and flushes. | The server gets only the requests of `outage first`: 1 on the app path, 4 for a background sender. `paused_ms` is less than 500. |
@@ -275,10 +279,13 @@ These scenarios test the rules of `PROTOCOL.md`, section 7, "The app path" and "
 | `outage_redirect` | `outage_pause` | The same steps as `outage_recovery`. The first answer is `302` with a `Location`. | The same result. No request follows the redirect. |
 | `outage_foreign_refusal` | `outage_pause` | Sends `outage first`, then `outage paused 1`. Waits. Sends `outage probe`, then `outage paused 2`. Waits. Sends `outage back`. The first answer is `404` and the second is `403`, each with an HTML page. | Three requests: `outage first`, `outage probe` and `outage back`. The SDK does not turn off. |
 | `outage_key_refused` | `outage_pause` | The same steps as `outage_recovery`. The first answer is `403` with the code `key_disabled`. | One request. The SDK turns off, so it sends nothing after the pause. |
+| `outage_large_answer` | `outage_pause` | The same steps as `outage_recovery`. The first answer is `202` with a valid JSON body of 256 KiB. | One request before the pause, with no retry. The three last messages arrive. |
+| `outage_retry_after` | `outage_pause` | The same steps as `outage_recovery`. The last failed answer has `Retry-After: 5`. On the app path, the server also holds this answer for 1.2 seconds. | The server gets only the requests of `outage first`. The SDK drops `outage back 1`, `outage back 2` and `outage back 3`, because the pause is 5 seconds. |
 | `outage_queue` | `background_queue` | Captures `outage first` and starts a flush. After 200 ms, captures `outage waiting 1`, `outage waiting 2` and `outage waiting 3` with no flush. The server holds the first request for 500 ms, then the request and its retries fail. The driver waits for the end of the first flush. Waits. Sends `outage back`. | `outage back` arrives. The three messages that waited never arrive. |
 | `outage_shared_pause` | `shared_pause` | One process sends `outage first`. Then N processes at the same time send `outage paused <n>`, one for each process. Waits. N processes at the same time send `outage probe <n>`. Waits. One process sends `outage back`. All the processes use the same state store. Prints `processes`, the number N (2 or more). | Three requests: `outage first`, one of the probes, and `outage back`. |
 | `app_path_single_send` | `app_path` | Sends one message in the long-running mode of the SDK, for example the mode of a queue worker. The server answers `503` one time. | One request. |
 | `app_path_time_limit` | `app_path` | Captures more than 100 messages in the long-running mode of the SDK, with the default timeouts, then flushes. The server does not answer. Prints `captured` and `app_ms`, the time of all the captures and the flush. | `app_ms` is 2,250 or less. One request. |
+| `app_path_split_limit` | `app_path` | Captures 10 messages in the long-running mode of the SDK, then flushes one time. The server answers `413` after 700 ms, and does not answer the first half. Prints `captured` and `app_ms`, as for `app_path_time_limit`. | `app_ms` is 2,250 or less. Two requests: the batch and the first half. |
 | `app_path_slow_server` | `app_path` | The same steps as `outage_pause`. The server accepts the first message after 1.2 seconds. | One request with `202`. `paused_ms` is less than 500. |
 
 A driver tells the runner how its SDK sends:
@@ -297,6 +304,8 @@ To adopt the scenarios, change the driver of each SDK:
 | `vue`, `react` | None. The `browser` driver tests the same sender. | None |
 
 Each driver also sets the pause of its SDK from `MOTHTRAP_OUTAGE_PAUSE_MS`, so each SDK needs an option for the length of the pause. The option must accept 2 seconds.
+
+Each driver that runs `sdk_never_throws` uses a new client with a new, empty state store for each case. The runner now counts the requests of this scenario, also for a driver with no new capability.
 
 `runner/test/outage.test.mjs` proves each scenario. It runs the runner with a client that obeys the rules, and with clients that break one rule each (`runner/fixtures/outage-client.mjs`).
 

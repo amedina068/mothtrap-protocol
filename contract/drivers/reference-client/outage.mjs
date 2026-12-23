@@ -4,7 +4,7 @@
 // they prove that each scenario fails for a client that breaks the rule.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,8 +14,14 @@ const MAX_ITEMS = 100;
 const TURN_OFF = [401, 403, 404, 405];
 const APP_PATH_LIMIT_MS = 2000;
 const SLOW_FLUSH_MS = 1000;
+const REQUEST_LIMIT_MS = 10_000;
+const DEAD_PROBE_MS = 15_000;
+const MAX_PROXY_WAIT_MS = 3_600_000;
+const MAX_ANSWER_BYTES = 64 * 1024;
+/** A timer with a longer wait fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, MAX_TIMER_MS)));
 
 /** The JSON value of the text, or null, for example for the HTML of a proxy. */
 function parseJson(text) {
@@ -26,6 +32,37 @@ function parseJson(text) {
   }
 }
 
+const hasMothtrapCode = (body) => typeof body?.error?.code === "string";
+
+/**
+ * The wait of a Retry-After header in milliseconds, or null when the header is
+ * missing or not valid. With no Mothtrap error code, the answer comes from a
+ * proxy, so the wait is 1 hour at most. The client reads the date form that
+ * RFC 9110 tells a server to send, not the two old forms.
+ */
+export function retryAfterMs(header, body, now = Date.now()) {
+  let wait = null;
+  if (/^\d+$/.test(header ?? "")) wait = Number(header) * 1000;
+  else if (/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(header ?? "")) {
+    wait = Math.max(0, Date.parse(header) - now);
+  }
+  if (wait === null || Number.isNaN(wait)) return null;
+  return hasMothtrapCode(body) ? wait : Math.min(wait, MAX_PROXY_WAIT_MS);
+}
+
+/** The text of the answer, or null when it is larger than 64 KiB. */
+async function readText(response) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+    // The end of the loop cancels the body, and this closes the connection.
+    if (size > MAX_ANSWER_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 /** The pause of one process: `until` is the end of the pause, or 0. */
 export class MemoryStore {
   #until = 0;
@@ -34,8 +71,9 @@ export class MemoryStore {
     return this.#until;
   }
 
+  /** A second start never makes the active pause shorter. */
   startPause(until) {
-    this.#until = until;
+    this.#until = Math.max(this.#until, until);
   }
 
   clear() {
@@ -49,38 +87,50 @@ export class MemoryStore {
 }
 
 /**
- * The pause of all the processes that use the same folder. A real SDK also
- * gives a time limit to the claim of the probe, because a process can die.
+ * The pause of all the processes that use the same folder. Each start of a
+ * pause makes the file `pause-<end>`, and the latest end counts. Thus two
+ * processes that start a pause at the same time cannot make it shorter.
  */
 export class FileStore {
   constructor(folder) {
     this.folder = folder;
   }
 
+  #ends() {
+    return readdirSync(this.folder)
+      .filter((name) => name.startsWith("pause-"))
+      .map((name) => Number(name.slice("pause-".length)));
+  }
+
   until() {
-    try {
-      return Number(readFileSync(join(this.folder, "until"), "utf8"));
-    } catch {
-      return 0;
-    }
+    return Math.max(0, ...this.#ends());
   }
 
   startPause(until) {
-    const temporary = join(this.folder, randomUUID());
-    writeFileSync(temporary, String(until));
-    renameSync(temporary, join(this.folder, "until"));
+    writeFileSync(join(this.folder, `pause-${until}`), "");
   }
 
+  /** Removes the pauses that are over. An active pause of another process stays. */
   clear() {
-    rmSync(join(this.folder, "until"), { force: true });
+    for (const end of this.#ends()) {
+      if (end <= Date.now()) rmSync(join(this.folder, `pause-${end}`), { force: true });
+    }
   }
 
+  /**
+   * Each claim is one file, and only one process can make it. If the process
+   * of a claim ends with no result, the next claim is free after 15 seconds.
+   */
   claimProbe() {
-    try {
-      closeSync(openSync(join(this.folder, `probe-${this.until()}`), "wx"));
-      return true;
-    } catch {
-      return false;
+    const until = this.until();
+    for (let claim = 1; ; claim += 1) {
+      const file = join(this.folder, `probe-${until}-${claim}`);
+      try {
+        closeSync(openSync(file, "wx"));
+        return true;
+      } catch (error) {
+        if (error.code !== "EEXIST" || Date.now() - statSync(file).mtimeMs < DEAD_PROBE_MS) return false;
+      }
     }
   }
 }
@@ -91,8 +141,11 @@ export class OutageClient {
   /** True after Mothtrap refused the key. The client sends nothing more. */
   off = false;
   redirect = "manual";
+  /** The limit of one request, with the body of the answer included. */
+  requestLimitMs = REQUEST_LIMIT_MS;
 
-  constructor({ appPath, store = new MemoryStore() }) {
+  constructor({ appPath, store = new MemoryStore(), url = env.MOTHTRAP_URL }) {
+    this.url = url;
     this.appPath = appPath;
     this.store = store;
     this.pauseMs = Number(env.MOTHTRAP_OUTAGE_PAUSE_MS || 60_000);
@@ -109,9 +162,8 @@ export class OutageClient {
     let sent = false;
     while (this.queue.length > 0) {
       const items = this.queue.splice(0, MAX_ITEMS);
-      const until = this.store.until();
-      const probe = until > 0;
-      if (this.off || Date.now() < until || (probe && !this.store.claimProbe())) {
+      const probe = this.store.until() > 0;
+      if (!this.canSend(deadline) || (probe && !this.store.claimProbe())) {
         this.dropped += items.length;
         continue;
       }
@@ -119,6 +171,10 @@ export class OutageClient {
       sent = true;
     }
     if (sent && this.isSlow(Date.now() - started)) this.startPause(0);
+  }
+
+  canSend(deadline) {
+    return !this.off && Date.now() >= this.store.until() && Date.now() < deadline;
   }
 
   /** The time limit of one flush. Only the app path has it. */
@@ -139,11 +195,11 @@ export class OutageClient {
   outcome({ status, body }) {
     if (status === null || status === 408 || status >= 500) return "pause";
     if (status < 400) return Array.isArray(body?.items) ? "done" : "pause";
-    if (TURN_OFF.includes(status)) return typeof body?.error?.code === "string" ? "off" : "pause";
+    if (TURN_OFF.includes(status)) return hasMothtrapCode(body) ? "off" : "pause";
     return "done";
   }
 
-  async send(items, { probe, deadline }) {
+  async send(items, { probe, deadline, canSplit = true }) {
     for (let attempt = 0; ; attempt += 1) {
       const answer = await this.#request(items, deadline);
       const { retryAfter } = answer;
@@ -155,7 +211,17 @@ export class OutageClient {
       if (outcome === "pause") this.startPause(retryAfter ?? 0);
       else if (probe) this.store.clear();
       if (outcome === "off") this.off = true;
+      if (answer.status === 413 && canSplit && items.length > 1) await this.sendHalves(items, deadline);
       return;
+    }
+  }
+
+  /** The halves are not a retry. They use the deadline of the flush. */
+  async sendHalves(items, deadline) {
+    const middle = Math.ceil(items.length / 2);
+    for (const half of [items.slice(0, middle), items.slice(middle)]) {
+      if (this.canSend(deadline)) await this.send(half, { probe: false, deadline, canSplit: false });
+      else this.dropped += half.length;
     }
   }
 
@@ -184,9 +250,10 @@ export class OutageClient {
   /** The status is null when the server gives no answer. */
   async #request(items, deadline) {
     const abort = new AbortController();
-    const timer = deadline === Infinity ? null : setTimeout(() => abort.abort(), Math.max(0, deadline - Date.now()));
+    const limit = Math.min(this.requestLimitMs, deadline - Date.now());
+    const timer = setTimeout(() => abort.abort(), Math.max(0, limit));
     try {
-      const response = await fetch(`${env.MOTHTRAP_URL}/api/ingest/v1/batch`, {
+      const response = await fetch(`${this.url}/api/ingest/v1/batch`, {
         method: "POST",
         redirect: this.redirect,
         headers: {
@@ -202,9 +269,8 @@ export class OutageClient {
         }),
         signal: abort.signal,
       });
-      const text = await response.text();
-      const header = response.headers.get("retry-after");
-      return { status: response.status, body: parseJson(text), retryAfter: header === null ? null : Number(header) * 1000 };
+      const body = parseJson(await readText(response));
+      return { status: response.status, body, retryAfter: retryAfterMs(response.headers.get("retry-after"), body) };
     } catch {
       return { status: null, body: null, retryAfter: null };
     } finally {
@@ -214,7 +280,8 @@ export class OutageClient {
 }
 
 /**
- * The steps of each outage scenario. `makeClient` gives a new client.
+ * The steps of each outage scenario. `makeClient(options)` gives a new client
+ * with a new state store.
  * `runProcess(folder, text)` runs a child process that shares the pause in the
  * folder and sends one message.
  */
@@ -242,6 +309,14 @@ export function outageScenarios(makeClient, runProcess) {
     return {};
   };
 
+  const captureThenFlush = async (captured) => {
+    const client = makeClient();
+    const started = Date.now();
+    for (let n = 1; n <= captured; n += 1) client.capture(`app path ${n}`);
+    await client.flush();
+    return { captured, app_ms: Date.now() - started };
+  };
+
   return {
     outage_pause: pause,
     outage_proxy_error: pause,
@@ -256,6 +331,8 @@ export function outageScenarios(makeClient, runProcess) {
     outage_html_answer: recovery,
     outage_redirect: recovery,
     outage_key_refused: recovery,
+    outage_large_answer: recovery,
+    outage_retry_after: recovery,
     async outage_foreign_refusal() {
       const client = makeClient();
       await sendEach(client, ["outage first", "outage paused 1"]);
@@ -295,13 +372,18 @@ export function outageScenarios(makeClient, runProcess) {
       await sendEach(makeClient(), ["app path"]);
       return {};
     },
-    async app_path_time_limit() {
-      const client = makeClient();
-      const captured = 150;
-      const started = Date.now();
-      for (let n = 1; n <= captured; n += 1) client.capture(`app path ${n}`);
-      await client.flush();
-      return { captured, app_ms: Date.now() - started };
+    app_path_time_limit: () => captureThenFlush(150),
+    app_path_split_limit: () => captureThenFlush(10),
+    async sdk_never_throws() {
+      const cases = [];
+      for (const [name, url] of [
+        ["down", env.MOTHTRAP_DOWN_URL],
+        ["slow", env.MOTHTRAP_URL],
+        ["html", env.MOTHTRAP_URL],
+      ]) {
+        cases.push({ name, ms: await sendEach(makeClient({ url }), [`Never throws ${name}`]), ok: true });
+      }
+      return { timeout_ms: APP_PATH_LIMIT_MS, cases };
     },
   };
 }

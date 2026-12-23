@@ -10,10 +10,10 @@ export default {
   faults: failedSend,
   settleMs: 500,
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     assertNoPausedItem(ctx);
     const expected = requestsOfOneFailure(ctx.driver);
-    assert.equal(ctx.posts.length, expected, `expected ${expected} requests, got ${ctx.posts.length}`);
+    assert.equal(ctx.posts.length, expected, `the SDK opens no connection during the pause: expected ${expected} requests, got ${ctx.posts.length}`);
     assertTexts(ctx.posts, "outage first");
     const { paused_ms: ms } = ctx.output;
     assert.ok(typeof ms === "number" && ms < 500, `the 3 captures and flushes of the pause took ${ms} ms`);

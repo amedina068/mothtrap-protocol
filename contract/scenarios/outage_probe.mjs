@@ -18,12 +18,12 @@ export default {
   faults: (driver) => [...failedSend(driver), { status: 503, code: "cannot_store", retryAfter: 0 }],
   settleMs: 1500,
   check(ctx) {
-    assert.equal(ctx.output.ok, true);
+    assert.equal(ctx.output.ok, true, "the app works during an outage");
     const probes = ctx.posts.filter((post) => textsOf(post).includes("outage probe"));
     assert.equal(probes.length, 1, `the probe is one request with no retry, got ${probes.length}`);
     assertNoPausedItem(ctx);
     const first = requestsOfOneFailure(ctx.driver);
-    assert.equal(ctx.posts.length, first + 1, `expected ${first} requests and 1 probe, got ${ctx.posts.length} requests`);
+    assert.equal(ctx.posts.length, first + 1, `a probe that fails starts a new pause: expected ${first} requests and 1 probe, got ${ctx.posts.length} requests`);
     assertTexts(ctx.posts.slice(0, first), "outage first");
     assertAfterPause(ctx.posts[first - 1], ctx.posts[first]);
   },

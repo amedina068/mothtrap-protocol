@@ -12,7 +12,7 @@ if (process.argv[2] === "--child") {
   await client.flush();
 } else {
   const scenarios = outageScenarios(
-    () => new OutageClient({ appPath: true }),
+    (options) => new OutageClient({ ...options, appPath: true }),
     (folder, text) => runScript([self, "--child", folder, text]),
   );
   console.log(JSON.stringify({ ok: true, ...(await scenarios[process.argv[2]]()) }));
