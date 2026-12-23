@@ -5,6 +5,7 @@
 // that lists the capability in `capabilities`, or that names the scenario.
 // Thus a new scenario does not change the result of a driver that does not
 // know it.
+import { APP_PATH, sendsOnAppPath } from "./outage.mjs";
 
 /**
  * The scenarios that a tag of this repo removed, with the reason. A driver
@@ -23,11 +24,21 @@ export function runsScenario(driver, scenario) {
 }
 
 /**
+ * The faults of the scenario. `faults` is a list, or a function that gives the
+ * list for the driver, because the count of requests depends on the retries.
+ */
+export function faultsFor(scenario, driver) {
+  return typeof scenario.faults === "function" ? scenario.faults(driver) : scenario.faults;
+}
+
+/**
  * The problems of the drivers. `errors` stop the run: an unknown scenario
- * name or an unknown capability. `warnings` do not: a removed scenario.
+ * name, an unknown capability, or a scenario with `retries` in a driver whose
+ * SDK sends on the app path. `warnings` do not: a removed scenario.
  */
 export function checkDrivers(drivers, scenarios) {
   const names = new Set(scenarios.map((scenario) => scenario.name));
+  const retries = new Set(scenarios.filter((scenario) => scenario.retries).map((scenario) => scenario.name));
   const capabilities = new Set(scenarios.map((scenario) => scenario.capability).filter(Boolean));
   const errors = [];
   const warnings = [];
@@ -37,6 +48,10 @@ export function checkDrivers(drivers, scenarios) {
         warnings.push(`The driver ${driver.name} names the removed scenario ${name}. ${REMOVED_SCENARIOS[name]}`);
       } else if (!names.has(name)) {
         errors.push(`The driver ${driver.name} names the unknown scenario ${name}.`);
+      } else if (retries.has(name) && sendsOnAppPath(driver)) {
+        errors.push(
+          `The driver ${driver.name} has the capability ${APP_PATH}, but it names the retry scenario ${name}. An SDK on the app path never retries. Remove the scenario or the capability.`,
+        );
       }
     }
     for (const capability of driver.capabilities ?? []) {

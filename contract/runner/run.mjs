@@ -297,6 +297,7 @@ async function main() {
           RELEASE,
           ENVIRONMENT,
           SCENARIO: scenario.name,
+          OUTAGE_PAUSE_MS: scenario.pauseMs && String(scenario.pauseMs),
         }),
       });
       await waitForQuiet(backend, scenario.settleMs ?? 300, 15_000);

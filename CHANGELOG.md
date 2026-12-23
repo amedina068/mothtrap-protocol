@@ -4,6 +4,23 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+For the tag `protocol-v1.3.2`. No protocol change: the requests and the answers stay the same, and protocol 1.3 stays the same. The rules for the behavior of an SDK change.
+
+### Added
+
+- The outage pause (`PROTOCOL.md`, section 7). After a send that fails, an SDK opens no connection for 60 seconds. Then one request with no retry is the probe.
+- The rules of the app path (`PROTOCOL.md`, section 7). An SDK that holds the app sends one time and waits 2 seconds at most for one flush.
+- The scenarios `outage_pause`, `outage_proxy_error`, `outage_probe` and `outage_recovery` (capability `outage_pause`), `outage_shared_pause` (capability `shared_pause`), and `app_path_single_send` and `app_path_time_limit` (capability `app_path`). The contract suite now has 67 scenarios.
+- The variable `MOTHTRAP_OUTAGE_PAUSE_MS` for a driver: the length of the pause in the scenario.
+- The driver `reference-client-app-path`. The tests of the runner prove that each new scenario fails for a client that breaks the rule.
+
+### Changed
+
+- A PHP queue worker is on the app path, so it tries no retry. Before, section 7 told it to try 3 retries, and each job waited when the server was down.
+- The scenarios `retry_limit`, `retry_5xx`, `retry_after` and `idempotent_retry` are for a background sender. The runner stops with exit code 2 when a driver with the capability `app_path` names one of them.
+- The queue has a limit by count and a limit by bytes (`PROTOCOL.md`, section 2).
+- At the end of a process, an SDK waits 2 seconds at most, and 0 seconds during an outage pause (`PROTOCOL.md`, section 2).
+
 ## [1.3.1] - 2026-12-22
 
 No protocol change. Protocol 1.3 stays the same.

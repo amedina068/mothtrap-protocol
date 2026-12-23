@@ -41,7 +41,7 @@ A later protocol version can change the schema before a server release has it. W
 
 The server repo `amedina068/mothtrap` makes these two files. Its copies are `docs/api/ingest-v1.openapi.yaml` and the folder "Ingest v1" of the Postman collection in `docs/api/`. A Mothtrap instance serves them at `/docs/ingest-v1.json` and `/docs/postman.json`.
 
-The copy in this folder differs in two places only: the text of `info.description`, and the `$ref` of the request body, which points to `ingest-v1.schema.json` in this folder. If `PROTOCOL.md` and the OpenAPI document do not agree, `PROTOCOL.md` is correct.
+The copy in this folder differs in three places only: the text of `info.description`, the `$ref` of the request body, which points to `ingest-v1.schema.json` in this folder, and the description of the answer `RetryLater`. The server gets the new description of `RetryLater` when it copies `protocol-v1.3.2`. If `PROTOCOL.md` and the OpenAPI document do not agree, `PROTOCOL.md` is correct.
 
 To use the collection, import it into Postman. Set `baseUrl` to the URL of the server, and set `serverKey` and `browserKey` to the keys of a project. The file holds no key. Each send gets a new item id.
 

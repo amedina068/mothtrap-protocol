@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 
 export default {
   name: "idempotent_retry",
-  description: "The server keeps the batch but drops its answer. The SDK sends the batch again with the same id. The server has one event.",
+  retries: true,
+  description: "The server keeps the batch but drops its answer. A background sender sends the batch again with the same id. The server has one event.",
   faults: [{ dropResponse: true }],
   check(ctx) {
     assert.ok(ctx.posts.length >= 2, `expected a retry, got ${ctx.posts.length} requests`);

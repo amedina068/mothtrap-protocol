@@ -11,7 +11,7 @@ The runner has two backends. By default, it starts the reference server in `serv
 | `server/` | The reference ingest server (Node). It implements `POST /api/ingest/v1/batch` and a control API for the tests. |
 | `runner/` | The runner. It starts the reference server or the proxy of a real server, runs each driver with each scenario, and prints one table. |
 | `scenarios/` | One file for each scenario: the server setup, the faults and the check. |
-| `drivers/` | The `reference-client` driver. It sends hand-made batches with no SDK. |
+| `drivers/` | The drivers `reference-client` (a background sender) and `reference-client-app-path` (an SDK on the app path). They send hand-made batches with no SDK. |
 
 Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK. The `driver.json` of each driver lists its scenarios. This table gives the drivers of the SDK repos on 2026-12-21:
 
@@ -136,8 +136,8 @@ A fault is one of these objects:
 |---|---|
 | `{"status": 503, "code": "cannot_store", "retryAfter": 2}` | Answers this error. `rateLimits` sets `Mothtrap-Rate-Limits` and `Rustybar-Rate-Limits`. |
 | `{"dropResponse": true}` | Keeps the items, then closes the connection with no answer. |
-| `{"delayMs": 10000}` | Waits, then answers as usual. |
-| `{"html": true}` | Answers `200` with an HTML page. |
+| `{"delayMs": 10000}` | Waits, then answers as usual. With `status`, it answers the error after the wait. |
+| `{"html": true}` | Answers `200` with an HTML page. `status` changes the status. |
 
 ## Run the suite in an SDK repo
 
@@ -184,6 +184,7 @@ The runner gives the command these environment variables:
 | `MOTHTRAP_CONTROL_URL` | The base URL of the control API. Send the header `mothtrap-control: 1` with each request. It is empty on the real-server backend. |
 | `MOTHTRAP_RELEASE`, `MOTHTRAP_ENVIRONMENT` | `contract@1.2.3` and `contract`. |
 | `MOTHTRAP_SCENARIO` | The scenario name. |
+| `MOTHTRAP_OUTAGE_PAUSE_MS` | The length of the outage pause for this scenario, in milliseconds. If it is empty, the driver keeps the default of the SDK (60 seconds). |
 
 The runner also gives each value under the old name `RUSTYBAR_*`, for example `RUSTYBAR_URL`, so that the drivers of protocol 1.0 still work. The old names go away with server v1.0.0. A driver reads the `MOTHTRAP_*` names.
 
@@ -219,10 +220,10 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 | `dedupe` | Sends 10 equal errors. Sends one exception object two times. | 10 events in 1 issue. |
 | `batching` | Captures 3 events, then flushes one time. | One request with 3 items. |
 | `gzip` | Sends an event larger than 1 KiB. | The body is gzip. |
-| `idempotent_retry` | Sends one event. The server drops the first answer. | The retry has the same id. One event. |
-| `retry_5xx` | Sends one event. The server answers `503`, then `500`. | Three requests with the same ids. |
-| `retry_after` | Sends one event. The server answers `429` with `Retry-After: 1`. | The retry comes 1 second or more later. |
-| `retry_limit` | Sends one event. The server answers `503` four times. | 4 requests, then the SDK drops the batch. |
+| `idempotent_retry` | Sends one event. The server drops the first answer. | The retry has the same id. One event. A background sender only. |
+| `retry_5xx` | Sends one event. The server answers `503`, then `500`. | Three requests with the same ids. A background sender only. |
+| `retry_after` | Sends one event. The server answers `429` with `Retry-After: 1`. | The retry comes 1 second or more later. A background sender only. |
+| `retry_limit` | Sends one event. The server answers `503` four times. | 4 requests, then the SDK drops the batch. A background sender only. |
 | `rate_limit` | Sends 4 events, one flush for each. The key limit is 2 each minute. | `202`, `202`, `429`, then no request. |
 | `unsupported_type` | Sends 2 events, one flush for each. The server does not accept `event`. | One request only. |
 | `unsupported_type_legacy_header` | The same as `unsupported_type`. The server acts as a server older than v0.5.0: it sends only `Rustybar-Protocol: 1.0` and `Rustybar-Rate-Limits`. | One request only. The SDK reads the old header name. |
@@ -241,7 +242,7 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 | `browser_origin_not_allowed` | Uses the key `MOTHTRAP_ORIGIN_BROWSER_KEY` on a page with an origin that is not in its list. Sends 3 events, one flush for each. Prints `sdk_errors`. | One request, and it gets `403 origin_not_allowed`. No request after it. `sdk_errors` = 1. On the real server, the scenario needs the origin key (below). |
 | `vue_error_handler` | A component `CheckoutForm` throws. The app has its own `errorHandler`. Prints `previous_handler_called`. | The event has the component and the lifecycle. The old handler ran. |
 | `inertia_ssr` | Renders the app on the server with the plugin. Prints `ssr_ok` and `html`. | No error, no request. |
-| `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. |
+| `sdk_never_throws` | Sends with the server down, with a slow answer (10 s) and with an HTML answer. Prints `timeout_ms` and `cases` (`name`, `ms`, `ok`). | Each case ends in the timeout plus 100 ms. Use a new client with a new state store for each case. Else the outage pause of the first case stops the sends of the other cases, and they prove nothing. |
 
 ### The opt-in scenarios of a server SDK
 
@@ -259,6 +260,39 @@ Each scenario of this table has a capability (see "Capabilities"). The SDK agent
 | `console_command` | `console_command` | See the table above. Can print `expect.command` when the command has another name. | See the table above. | `laravel-*` (by name), `node`, `python-plain` |
 | `exception_chain_source` | `exception_source` | Protocol 1.3. Sends one event for each chain of exceptions, for example `raise ... from cause` and an implicit context in Python, or `new Error(message, { cause })` in JavaScript. Prints `expect.chains`: for each event, the `message` of the first exception and the `sources` of the others. | Each linked exception has `mechanism.type` `chained`, the expected `source`, `exception_id` (its position) and `parent_id` (the exception before it). The first exception has `exception_id` 0. | `node`, `python-plain`, `php-plain`, `laravel-*`, `browser` |
 | `exception_group` | `exception_group` | Protocol 1.3. Sends an `ExceptionGroup` or an `AggregateError` with the message `group` and the members `first` and `second`. | The first exception has `is_exception_group` true and `exception_id` 0. The two members have `parent_id` 0 and the sources `exceptions[0]` and `exceptions[1]` (or `errors[0]` and `errors[1]`), in order. | `node`, `python-plain`, `browser` |
+
+### The outage scenarios
+
+These scenarios test the rules of `PROTOCOL.md`, section 7, "The app path" and "The outage pause". The driver sends each message with one capture and one flush. The text of each message must be exact, because the check reads it. "Wait" means: sleep for `MOTHTRAP_OUTAGE_PAUSE_MS` plus 500 ms.
+
+| Scenario | Capability | What the driver does | Passes when |
+|---|---|---|---|
+| `outage_pause` | `outage_pause` | Sends `outage first`. The server answers `503`. Sends `outage paused 1`, `outage paused 2` and `outage paused 3`. Prints `paused_ms`, the time of the last 3 captures and flushes. | The server gets only the requests of `outage first`: 1 on the app path, 4 for a background sender. `paused_ms` is less than 500. |
+| `outage_proxy_error` | `outage_pause` | The same steps. The server answers `522` with an HTML page. | One request. |
+| `outage_probe` | `outage_pause` | Sends `outage first`. Waits. Sends `outage probe`. The server answers `503` again. Sends `outage paused 1` and `outage paused 2`. | The probe is one request, after the full pause. No other request comes after it. |
+| `outage_recovery` | `outage_pause` | Sends `outage first`, then `outage paused 1`. Waits. The server is back. Sends `outage back 1`, `outage back 2` and `outage back 3`. | The three last messages arrive. `outage paused 1` never arrives. |
+| `outage_shared_pause` | `shared_pause` | One process sends `outage first`. Then N processes at the same time send `outage paused <n>`, one for each process. Waits. N processes at the same time send `outage probe <n>`. Waits. One process sends `outage back`. All the processes use the same state store. Prints `processes`, the number N (2 or more). | Three requests: `outage first`, one of the probes, and `outage back`. |
+| `app_path_single_send` | `app_path` | Sends one message in the long-running mode of the SDK, for example the mode of a queue worker. The server answers `503` one time. | One request. |
+| `app_path_time_limit` | `app_path` | Captures more than 100 messages in the long-running mode of the SDK, with the default timeouts, then flushes. The server does not answer. Prints `captured` and `app_ms`, the time of all the captures and the flush. | `app_ms` is 2,250 or less. One request. |
+
+A driver tells the runner how its SDK sends:
+
+- A driver with the capability `app_path` has an SDK that sends on the app path, for example each PHP SDK, also in a queue worker. The runner expects one request for each send. The driver must not name `retry_limit`, `retry_5xx`, `retry_after` or `idempotent_retry`. If it names one of them, the runner stops with exit code 2.
+- A driver with no `app_path` has a background sender. The runner expects 1 request and 3 retries. The driver names the retry scenarios.
+- If one SDK has the two ways to send, it has two drivers. For example, a PHP SDK with a local agent has one driver for the direct send and one driver for the agent.
+
+To adopt the scenarios, change the driver of each SDK:
+
+| Driver | Add to `capabilities` | Remove from `scenarios` |
+|---|---|---|
+| `php-plain` | `app_path`, `outage_pause`, `shared_pause` | `retry_limit`, `retry_5xx`, `retry_after`, `idempotent_retry` |
+| `laravel-11`, `laravel-12`, `laravel-13` | `app_path`, `outage_pause`, `shared_pause` | None |
+| `node`, `browser`, `python-plain` | `outage_pause` | None |
+| `vue`, `react` | None. The `browser` driver tests the same sender. | None |
+
+Each driver also sets the pause of its SDK from `MOTHTRAP_OUTAGE_PAUSE_MS`, so each SDK needs an option for the length of the pause. The option must accept 2 seconds.
+
+`runner/test/outage.test.mjs` proves each scenario. It runs the runner with a client that obeys the rules, and with clients that break one rule each (`runner/fixtures/outage-client.mjs`).
 
 ### The server scenarios
 

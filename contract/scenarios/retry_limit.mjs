@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 
 export default {
   name: "retry_limit",
-  description: "The server answers 503 four times. A long-running SDK tries 3 retries, then drops the batch. The app does not fail.",
+  retries: true,
+  description: "The server answers 503 four times. A background sender tries 3 retries, then drops the batch. The app does not fail.",
   faults: [
     { status: 503, code: "cannot_store" },
     { status: 503, code: "cannot_store" },
