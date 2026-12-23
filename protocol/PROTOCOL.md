@@ -2,7 +2,7 @@
 
 Status: approved by the owner on 2026-12-16. This copy is the source for the SDKs in this repo. The server repo gets the same text as `docs/ingest-v1.md`.
 
-This file describes protocol 1.3. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2. No released server has protocol 1.3 yet.
+This file describes protocol 1.3. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2. Server v0.9.0 is the first server with protocol 1.3.
 
 Mothtrap has its own SDKs and its own ingest protocol. This file defines that protocol.
 
@@ -458,7 +458,7 @@ Each error answer has this body:
 | `403` | `key_in_query` | A server key in the query. | Turn off the client. Log one error. |
 | `403` | `server_key_in_browser` | A server key from a browser page. | Turn off the client. Log one error. |
 | `403` | `origin_not_allowed` | The browser key has a list of allowed origins, and the request has no `Origin` header or an origin that is not in the list (section 4). | Turn off the client. Log one error. Do not retry. |
-| `404` | `unknown_version` | The path has a protocol version that the server does not know. A server older than v0.4.0 answers a plain `404`. | Turn off the client. Log "The Mothtrap server is older than v0.4.0". |
+| `404` | `unknown_version` | The path has a protocol version that the server does not know. | Turn off the client. Log one error. |
 | `405` | `method_not_allowed` | Not `POST` or `OPTIONS`. | Turn off the client. |
 | `408` | `body_timeout` | The body did not arrive in 30 seconds. | Retry or start an outage pause (section 7). |
 | `413` | `body_too_large` | The body is larger than 20 MiB, before or after decompression. | If the batch has more than one item, split it and send the halves one time. Else drop it. |
@@ -473,6 +473,10 @@ Each error answer has this body:
 | `503` | `cannot_store` | The server cannot write to the spool. | Retry or start an outage pause (section 7). |
 
 "Turn off the client" means: the SDK sends nothing more in this process. A PHP SDK stores the state in the Laravel cache for 10 minutes, so that other PHP workers stop too.
+
+A `401`, `403`, `404` or `405` turns off the client only when the body has a Mothtrap error code: a text in `error.code` of the JSON body. A code that the SDK does not know also counts (section 15). With no code, the answer comes from a proxy or from another server. Then the SDK starts an outage pause (section 7), because a proxy can give such an answer for a short time.
+
+A server older than v0.4.0 answers a plain `404` with no code, so it also gets an outage pause. For a `404` with no code, the log line of the pause tells the two usual causes: the URL is wrong, or the Mothtrap server is older than v0.4.0.
 
 ### Item errors
 
@@ -545,9 +549,14 @@ The rules depend on the code that sends: the app path or a background sender (se
 | `408`, `500`, `502`, `503`, `504` | Yes | Yes |
 | Another `5xx`, for example `522` from a proxy | No | Yes |
 | `429` | Yes, after `Retry-After` | No |
-| `202`, `422` | No. The answer is final for each item. | No |
-| `400`, `401`, `403`, `404`, `405`, `415` | No | No |
+| `202` with a valid Mothtrap body, `422` | No. The answer is final for each item. | No |
+| A `2xx` or a `3xx` with no valid Mothtrap body, for example `200` with an HTML page | No | Yes |
+| `400`, `415` | No | No |
+| `401`, `403`, `404`, `405` with a Mothtrap error code | No. The SDK turns off the client (section 6). | No |
+| `401`, `403`, `404`, `405` with no Mothtrap error code | No | Yes |
 | `413` | Split one time, see section 6. | No |
+
+A valid Mothtrap body of a `2xx` is a JSON object with the list `items` (section 6). The SDK does not follow a redirect.
 
 While a `Retry-After` or a `Mothtrap-Rate-Limits` entry is active, the SDK drops new items of the blocked types. It does not queue them. It counts the dropped items. A later protocol version can send these counts to the server.
 
@@ -557,6 +566,7 @@ While a `Retry-After` or a `Mothtrap-Rate-Limits` entry is active, the SDK drops
 2. The connect timeout is 1 second at most.
 3. The total timeout is 2 seconds at most, for all the batches of one flush together.
 4. The two halves of a batch that got `413` are not a retry. They use the same 2 seconds.
+5. If one flush takes more than 1 second, the SDK starts an outage pause, also when the server accepts the batch. A slow probe also starts a new pause.
 
 These rules apply to a PHP web request, a PHP queue worker and a PHP command. A PHP SDK sends on the thread of the app, so each wait of the SDK is a wait of the app.
 
@@ -569,16 +579,17 @@ A background sender tries at most 3 retries. Then it drops the batch. The wait b
 
 ### The outage pause
 
-1. When a send fails with a network error, a timeout, `408` or a `5xx`, and no retry remains, the SDK starts an outage pause of 60 seconds.
-2. During the pause, the SDK drops new items, counts them and opens no connection.
-3. After the pause, one send is the probe. The probe is one request with no retry. If it fails, a new pause starts at once. If it succeeds, normal operation starts again.
-4. If the answer has `Retry-After` or `Mothtrap-Rate-Limits`, the longer of the two waits wins.
-5. The SDK writes one log line when a pause starts, not one line for each dropped item. This line never goes to a log channel that sends to Mothtrap.
-6. An explicit command of a user, for example `mothtrap:test` or `mothtrap:deploy`, ignores the pause and shows the result.
+1. When a send fails and no retry remains, the SDK starts an outage pause of 60 seconds. The table above gives the answers that start a pause.
+2. When a pause starts, the SDK drops the items that wait in the queue or for a retry, and counts them. It never sends them after the pause.
+3. During the pause, the SDK drops new items, counts them and opens no connection.
+4. After the pause, one send is the probe. The probe is one request with no retry. If its answer starts a pause, the new pause starts at once. Else normal operation starts again.
+5. If the answer has `Retry-After` or `Mothtrap-Rate-Limits`, the longer of the two waits wins.
+6. The SDK writes one log line when a pause starts, not one line for each dropped item. This line never goes to a log channel that sends to Mothtrap.
+7. An explicit command of a user, for example `mothtrap:test` or `mothtrap:deploy`, ignores the pause and shows the result.
 
 In PHP, a process often lives for one request only. Thus the pause is in a state store that all the processes of the app share, for example the Laravel cache:
 
-- One process only sends the probe. The other processes continue the pause until the result is known. If the process of the probe ends with no result, a later process can send a new probe.
+- One process only sends the probe. The other processes continue the pause until the result is known. If the process of the probe ends with no result, another process can send a new probe after a short time limit.
 - If the store is down or slow, the SDK uses the memory of the process. A fault of the store never reaches the app and never adds a wait on each event.
 
 ### A fault in the SDK

@@ -11,9 +11,20 @@ import { join } from "node:path";
 const env = process.env;
 const RETRY = [null, 408, 500, 502, 503, 504];
 const MAX_ITEMS = 100;
+const TURN_OFF = [401, 403, 404, 405];
 const APP_PATH_LIMIT_MS = 2000;
+const SLOW_FLUSH_MS = 1000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The JSON value of the text, or null, for example for the HTML of a proxy. */
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 /** The pause of one process: `until` is the end of the pause, or 0. */
 export class MemoryStore {
@@ -37,7 +48,10 @@ export class MemoryStore {
   }
 }
 
-/** The pause of all the processes that use the same folder. */
+/**
+ * The pause of all the processes that use the same folder. A real SDK also
+ * gives a time limit to the claim of the probe, because a process can die.
+ */
 export class FileStore {
   constructor(folder) {
     this.folder = folder;
@@ -74,6 +88,9 @@ export class FileStore {
 export class OutageClient {
   queue = [];
   dropped = 0;
+  /** True after Mothtrap refused the key. The client sends nothing more. */
+  off = false;
+  redirect = "manual";
 
   constructor({ appPath, store = new MemoryStore() }) {
     this.appPath = appPath;
@@ -82,19 +99,26 @@ export class OutageClient {
   }
 
   capture(text) {
-    if (Date.now() < this.store.until()) this.dropped += 1;
+    if (this.off || Date.now() < this.store.until()) this.dropped += 1;
     else this.queue.push({ type: "event", id: randomUUID(), data: this.#event(text) });
   }
 
   async flush() {
+    const started = Date.now();
     const deadline = this.deadline();
+    let sent = false;
     while (this.queue.length > 0) {
       const items = this.queue.splice(0, MAX_ITEMS);
       const until = this.store.until();
       const probe = until > 0;
-      if (Date.now() < until || (probe && !this.store.claimProbe())) this.dropped += items.length;
-      else await this.send(items, { probe, deadline });
+      if (this.off || Date.now() < until || (probe && !this.store.claimProbe())) {
+        this.dropped += items.length;
+        continue;
+      }
+      await this.send(items, { probe, deadline });
+      sent = true;
     }
+    if (sent && this.isSlow(Date.now() - started)) this.startPause(0);
   }
 
   /** The time limit of one flush. Only the app path has it. */
@@ -102,24 +126,35 @@ export class OutageClient {
     return this.appPath ? Date.now() + APP_PATH_LIMIT_MS : Infinity;
   }
 
+  /** On the app path, a slow flush starts a pause, also when the server accepts it. */
+  isSlow(ms) {
+    return this.appPath && ms > SLOW_FLUSH_MS;
+  }
+
   retries(probe) {
     return this.appPath || probe ? 0 : 3;
   }
 
-  /** A network error, a timeout, 408 and each 5xx start a pause. */
-  startsPause(status) {
-    return status === null || status === 408 || status >= 500;
+  /** What the answer means after the last retry: "pause", "off" or "done". */
+  outcome({ status, body }) {
+    if (status === null || status === 408 || status >= 500) return "pause";
+    if (status < 400) return Array.isArray(body?.items) ? "done" : "pause";
+    if (TURN_OFF.includes(status)) return typeof body?.error?.code === "string" ? "off" : "pause";
+    return "done";
   }
 
   async send(items, { probe, deadline }) {
     for (let attempt = 0; ; attempt += 1) {
-      const { status, retryAfter } = await this.#request(items, deadline);
-      if (RETRY.includes(status) && attempt < this.retries(probe)) {
+      const answer = await this.#request(items, deadline);
+      const { retryAfter } = answer;
+      if (RETRY.includes(answer.status) && attempt < this.retries(probe)) {
         await sleep(retryAfter ?? Math.random() * 1000 * 2 ** attempt);
         continue;
       }
-      if (this.startsPause(status)) this.startPause(retryAfter ?? 0);
+      const outcome = this.outcome(answer);
+      if (outcome === "pause") this.startPause(retryAfter ?? 0);
       else if (probe) this.store.clear();
+      if (outcome === "off") this.off = true;
       return;
     }
   }
@@ -127,6 +162,12 @@ export class OutageClient {
   /** The longer of the two waits wins. */
   startPause(retryAfter) {
     this.store.startPause(Date.now() + Math.max(this.pauseMs, retryAfter));
+    this.dropQueue();
+  }
+
+  /** The items that wait are old after the pause, so the client drops them. */
+  dropQueue() {
+    this.dropped += this.queue.splice(0).length;
   }
 
   #event(text) {
@@ -147,6 +188,7 @@ export class OutageClient {
     try {
       const response = await fetch(`${env.MOTHTRAP_URL}/api/ingest/v1/batch`, {
         method: "POST",
+        redirect: this.redirect,
         headers: {
           authorization: `Bearer ${env.MOTHTRAP_SERVER_KEY}`,
           "content-type": "application/json",
@@ -160,11 +202,11 @@ export class OutageClient {
         }),
         signal: abort.signal,
       });
-      await response.arrayBuffer();
+      const text = await response.text();
       const header = response.headers.get("retry-after");
-      return { status: response.status, retryAfter: header === null ? null : Number(header) * 1000 };
+      return { status: response.status, body: parseJson(text), retryAfter: header === null ? null : Number(header) * 1000 };
     } catch {
-      return { status: null, retryAfter: null };
+      return { status: null, body: null, retryAfter: null };
     } finally {
       clearTimeout(timer);
     }
@@ -192,6 +234,14 @@ export function outageScenarios(makeClient, runProcess) {
     return { paused_ms: await sendEach(client, ["outage paused 1", "outage paused 2", "outage paused 3"]) };
   };
 
+  const recovery = async () => {
+    const client = makeClient();
+    await sendEach(client, ["outage first", "outage paused 1"]);
+    await afterPause();
+    await sendEach(client, ["outage back 1", "outage back 2", "outage back 3"]);
+    return {};
+  };
+
   return {
     outage_pause: pause,
     outage_proxy_error: pause,
@@ -202,13 +252,30 @@ export function outageScenarios(makeClient, runProcess) {
       await sendEach(client, ["outage probe", "outage paused 1", "outage paused 2"]);
       return {};
     },
-    async outage_recovery() {
+    outage_recovery: recovery,
+    outage_html_answer: recovery,
+    outage_redirect: recovery,
+    outage_key_refused: recovery,
+    async outage_foreign_refusal() {
       const client = makeClient();
       await sendEach(client, ["outage first", "outage paused 1"]);
       await afterPause();
-      await sendEach(client, ["outage back 1", "outage back 2", "outage back 3"]);
+      await sendEach(client, ["outage probe", "outage paused 2"]);
+      await afterPause();
+      await sendEach(client, ["outage back"]);
       return {};
     },
+    async outage_queue() {
+      const client = makeClient();
+      const first = sendEach(client, ["outage first"]);
+      await sleep(200);
+      for (const n of [1, 2, 3]) client.capture(`outage waiting ${n}`);
+      await first;
+      await afterPause();
+      await sendEach(client, ["outage back"]);
+      return {};
+    },
+    app_path_slow_server: pause,
     async outage_shared_pause() {
       const folder = mkdtempSync(join(tmpdir(), "mothtrap-contract-"));
       const together = (name) => Promise.all([1, 2, 3, 4].map((n) => runProcess(folder, `outage ${name} ${n}`)));

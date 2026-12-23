@@ -137,7 +137,7 @@ A fault is one of these objects:
 | `{"status": 503, "code": "cannot_store", "retryAfter": 2}` | Answers this error. `rateLimits` sets `Mothtrap-Rate-Limits` and `Rustybar-Rate-Limits`. |
 | `{"dropResponse": true}` | Keeps the items, then closes the connection with no answer. |
 | `{"delayMs": 10000}` | Waits, then answers as usual. With `status`, it answers the error after the wait. |
-| `{"html": true}` | Answers `200` with an HTML page. `status` changes the status. |
+| `{"html": true}` | Answers `200` with an HTML page. `status` changes the status. `location` sets the header `Location`. |
 
 ## Run the suite in an SDK repo
 
@@ -271,9 +271,15 @@ These scenarios test the rules of `PROTOCOL.md`, section 7, "The app path" and "
 | `outage_proxy_error` | `outage_pause` | The same steps. The server answers `522` with an HTML page. | One request. |
 | `outage_probe` | `outage_pause` | Sends `outage first`. Waits. Sends `outage probe`. The server answers `503` again. Sends `outage paused 1` and `outage paused 2`. | The probe is one request, after the full pause. No other request comes after it. |
 | `outage_recovery` | `outage_pause` | Sends `outage first`, then `outage paused 1`. Waits. The server is back. Sends `outage back 1`, `outage back 2` and `outage back 3`. | The three last messages arrive. `outage paused 1` never arrives. |
+| `outage_html_answer` | `outage_pause` | The same steps as `outage_recovery`. The first answer is `200` with an HTML page. | One request before the pause, with no retry. The three last messages arrive. |
+| `outage_redirect` | `outage_pause` | The same steps as `outage_recovery`. The first answer is `302` with a `Location`. | The same result. No request follows the redirect. |
+| `outage_foreign_refusal` | `outage_pause` | Sends `outage first`, then `outage paused 1`. Waits. Sends `outage probe`, then `outage paused 2`. Waits. Sends `outage back`. The first answer is `404` and the second is `403`, each with an HTML page. | Three requests: `outage first`, `outage probe` and `outage back`. The SDK does not turn off. |
+| `outage_key_refused` | `outage_pause` | The same steps as `outage_recovery`. The first answer is `403` with the code `key_disabled`. | One request. The SDK turns off, so it sends nothing after the pause. |
+| `outage_queue` | `background_queue` | Captures `outage first` and starts a flush. After 200 ms, captures `outage waiting 1`, `outage waiting 2` and `outage waiting 3` with no flush. The server holds the first request for 500 ms, then the request and its retries fail. The driver waits for the end of the first flush. Waits. Sends `outage back`. | `outage back` arrives. The three messages that waited never arrive. |
 | `outage_shared_pause` | `shared_pause` | One process sends `outage first`. Then N processes at the same time send `outage paused <n>`, one for each process. Waits. N processes at the same time send `outage probe <n>`. Waits. One process sends `outage back`. All the processes use the same state store. Prints `processes`, the number N (2 or more). | Three requests: `outage first`, one of the probes, and `outage back`. |
 | `app_path_single_send` | `app_path` | Sends one message in the long-running mode of the SDK, for example the mode of a queue worker. The server answers `503` one time. | One request. |
 | `app_path_time_limit` | `app_path` | Captures more than 100 messages in the long-running mode of the SDK, with the default timeouts, then flushes. The server does not answer. Prints `captured` and `app_ms`, the time of all the captures and the flush. | `app_ms` is 2,250 or less. One request. |
+| `app_path_slow_server` | `app_path` | The same steps as `outage_pause`. The server accepts the first message after 1.2 seconds. | One request with `202`. `paused_ms` is less than 500. |
 
 A driver tells the runner how its SDK sends:
 
@@ -287,7 +293,7 @@ To adopt the scenarios, change the driver of each SDK:
 |---|---|---|
 | `php-plain` | `app_path`, `outage_pause`, `shared_pause` | `retry_limit`, `retry_5xx`, `retry_after`, `idempotent_retry` |
 | `laravel-11`, `laravel-12`, `laravel-13` | `app_path`, `outage_pause`, `shared_pause` | None |
-| `node`, `browser`, `python-plain` | `outage_pause` | None |
+| `node`, `browser`, `python-plain` | `outage_pause`, `background_queue` | None |
 | `vue`, `react` | None. The `browser` driver tests the same sender. | None |
 
 Each driver also sets the pause of its SDK from `MOTHTRAP_OUTAGE_PAUSE_MS`, so each SDK needs an option for the length of the pause. The option must accept 2 seconds.

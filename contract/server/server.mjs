@@ -601,7 +601,8 @@ export function createReferenceServer(options = {}) {
     }
     if (fault?.html) {
       entry.status = fault.status ?? 200;
-      res.writeHead(entry.status, { ...cors, "content-type": "text/html" });
+      const location = fault.location ? { location: fault.location } : {};
+      res.writeHead(entry.status, { ...cors, ...location, "content-type": "text/html" });
       res.end("<!doctype html><title>Proxy</title><p>Not the Mothtrap server.</p>");
       return;
     }

@@ -178,7 +178,8 @@ export function createRecordingProxy({ upstream, maxRequests = 1000 }) {
     }
     if (fault?.html) {
       entry.status = fault.status ?? 200;
-      res.writeHead(entry.status, { ...CORS, "content-type": "text/html" });
+      const location = fault.location ? { location: fault.location } : {};
+      res.writeHead(entry.status, { ...CORS, ...location, "content-type": "text/html" });
       res.end("<!doctype html><title>Proxy</title><p>Not the Mothtrap server.</p>");
       return;
     }

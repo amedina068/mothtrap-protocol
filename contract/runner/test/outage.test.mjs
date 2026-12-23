@@ -33,12 +33,21 @@ async function run(variant, capabilities, scenarios) {
   }
 }
 
-const PAUSE = ["outage_pause", "outage_proxy_error", "outage_probe", "outage_recovery"];
-const APP_PATH = ["app_path_single_send", "app_path_time_limit"];
+const PAUSE = [
+  "outage_pause",
+  "outage_proxy_error",
+  "outage_probe",
+  "outage_recovery",
+  "outage_html_answer",
+  "outage_redirect",
+  "outage_foreign_refusal",
+  "outage_key_refused",
+];
+const APP_PATH = ["app_path_single_send", "app_path_time_limit", "app_path_slow_server"];
 
 /** The variant of the client, its capabilities, the scenarios that pass, and the failure of each other scenario. */
 const cases = [
-  ["background", [], PAUSE, {}],
+  ["background", [], [...PAUSE, "outage_queue"], {}],
   ["app_path", ["app_path"], [...PAUSE, ...APP_PATH, "outage_shared_pause"], {}],
   [
     "no_pause",
@@ -56,6 +65,17 @@ const cases = [
   ["pauses_one_time", [], ["outage_pause"], { outage_probe: /drops the items of the pause/ }],
   ["never_returns", [], ["outage_pause"], { outage_recovery: /outage back 1/ }],
   ["ignores_proxy_errors", [], ["outage_pause"], { outage_proxy_error: /drops the items of the pause/ }],
+  [
+    "accepts_each_body",
+    [],
+    ["outage_pause"],
+    { outage_html_answer: /drops the items of the pause/, outage_redirect: /drops the items of the pause/ },
+  ],
+  ["follows_redirects", [], ["outage_html_answer"], { outage_redirect: /follows no redirect/ }],
+  ["turns_off_with_no_code", [], ["outage_key_refused"], { outage_foreign_refusal: /outage probe/ }],
+  ["never_turns_off", [], ["outage_foreign_refusal"], { outage_key_refused: /sends nothing after the refusal, got 4/ }],
+  ["keeps_queue", [], ["outage_recovery"], { outage_queue: /outage waiting 1/ }],
+  ["ignores_slow_server", ["app_path"], ["app_path_single_send"], { app_path_slow_server: /drops the items of the pause/ }],
   ["retries_on_app_path", ["app_path"], [], { app_path_single_send: /expected 1 request, got 2/ }],
   ["limit_for_each_batch", ["app_path"], ["app_path_single_send"], { app_path_time_limit: /the app waited \d+ ms/ }],
   ["pause_in_memory", ["app_path"], ["outage_pause"], { outage_shared_pause: /drops the items of the pause/ }],

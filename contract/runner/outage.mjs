@@ -40,6 +40,18 @@ export function assertNoPausedItem(ctx) {
   assert.deepEqual(paused, [], "the SDK drops the items of the pause, and never sends them");
 }
 
+/**
+ * One answer that is not from Mothtrap starts a pause with no retry. After the
+ * pause, the server is back and accepts the 3 messages.
+ */
+export function assertPauseThenRecovery(ctx, status) {
+  assert.equal(ctx.output.ok, true);
+  assertNoPausedItem(ctx);
+  assert.deepEqual(ctx.posts.map((post) => post.status), [status, 202, 202, 202]);
+  assert.deepEqual(ctx.posts.flatMap(textsOf), ["outage first", "outage back 1", "outage back 2", "outage back 3"]);
+  assertAfterPause(ctx.posts[0], ctx.posts[1]);
+}
+
 /** The request comes after the full pause that the request before it started. */
 export function assertAfterPause(before, after, pauseMs = PAUSE_MS) {
   const gap = after.received_ms - before.received_ms;

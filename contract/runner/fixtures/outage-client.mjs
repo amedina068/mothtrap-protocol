@@ -56,8 +56,54 @@ class NeverReturns extends OutageClient {
 
 /** It starts a pause only for the statuses of the retry table. */
 class IgnoresProxyErrors extends OutageClient {
-  startsPause(status) {
-    return super.startsPause(status) && !(status > 504);
+  outcome(answer) {
+    return answer.status > 504 ? "done" : super.outcome(answer);
+  }
+}
+
+/** It reads only the status of a 2xx or a 3xx. */
+class AcceptsEachBody extends OutageClient {
+  outcome(answer) {
+    return answer.status !== null && answer.status < 400 ? "done" : super.outcome(answer);
+  }
+}
+
+class FollowsRedirects extends OutageClient {
+  redirect = "follow";
+}
+
+/** It turns off for a 401, 403, 404 or 405 of a proxy. */
+class TurnsOffWithNoCode extends OutageClient {
+  outcome(answer) {
+    return [401, 403, 404, 405].includes(answer.status) ? "off" : super.outcome(answer);
+  }
+}
+
+/** It starts a pause when Mothtrap refuses the key, and tries again later. */
+class NeverTurnsOff extends OutageClient {
+  outcome(answer) {
+    const outcome = super.outcome(answer);
+    return outcome === "off" ? "pause" : outcome;
+  }
+}
+
+/** It keeps the items that wait when a pause starts, and sends them later. */
+class KeepsQueue extends OutageClient {
+  old = [];
+
+  dropQueue() {
+    this.old.push(...this.queue.splice(0));
+  }
+
+  flush() {
+    if (Date.now() >= this.store.until()) this.queue.unshift(...this.old.splice(0));
+    return super.flush();
+  }
+}
+
+class IgnoresSlowServer extends OutageClient {
+  isSlow() {
+    return false;
   }
 }
 
@@ -87,6 +133,12 @@ const variants = {
   retries_probe: () => new RetriesProbe(background),
   never_returns: () => new NeverReturns(background),
   ignores_proxy_errors: () => new IgnoresProxyErrors(background),
+  accepts_each_body: () => new AcceptsEachBody(background),
+  follows_redirects: () => new FollowsRedirects(background),
+  turns_off_with_no_code: () => new TurnsOffWithNoCode(background),
+  never_turns_off: () => new NeverTurnsOff(background),
+  keeps_queue: () => new KeepsQueue(background),
+  ignores_slow_server: () => new IgnoresSlowServer(appPath),
   retries_on_app_path: () => new RetriesOnAppPath(appPath),
   limit_for_each_batch: () => new LimitForEachBatch(appPath),
   pause_in_memory: () => new OutageClient({ ...appPath, store: new MemoryStore() }),
