@@ -4,7 +4,9 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
-For the tag `protocol-v1.3.2`. No protocol change: the requests and the answers stay the same, and protocol 1.3 stays the same. The rules for the behavior of an SDK change.
+## [1.3.2] - 2026-12-23
+
+No protocol change: the requests and the answers stay the same, and protocol 1.3 stays the same. The rules for the behavior of an SDK change.
 
 ### Added
 
