@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 
 export default {
   name: "retry_after",
-  description: "The server answers 429 with Retry-After: 1. The SDK waits 1 second or more, then sends the same batch again.",
+  retries: true,
+  description: "The server answers 429 with Retry-After: 1. A background sender waits 1 second or more, then sends the same batch again.",
   faults: [{ status: 429, code: "rate_limited", retryAfter: 1, rateLimits: "1::key:rate_limited" }],
   check(ctx) {
     assert.equal(ctx.posts.length, 2, `expected 2 requests, got ${ctx.posts.length}`);

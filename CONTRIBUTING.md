@@ -12,6 +12,7 @@ Send an issue about one SDK to the repo of that SDK. Send an issue about the pro
 ## Before you start
 
 - Read [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md). Each SDK sends what it describes.
+- An SDK never holds the app when the server is down. `PROTOCOL.md`, section 7, gives the rules.
 - An SDK never throws into the app. Each public function catches its own errors and logs them one time.
 - An SDK sends no personal data by default, except `user.id`.
 
@@ -29,7 +30,7 @@ npm ci --prefix contract
 
 | Part | Commands |
 |---|---|
-| `contract` | `npm test` (the reference server), `node runner/run.mjs` (the contract suite with the `reference-client` driver) |
+| `contract` | `npm test` (the reference server and the runner), `node runner/run.mjs` (the contract suite with the two reference drivers) |
 | The schema | `node scripts/check-schema.mjs` |
 | The OpenAPI document and the Postman collection | `node scripts/check-api-files.mjs` |
 

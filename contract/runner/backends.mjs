@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { CONTROL_HEADERS, createReferenceServer, PROTOCOL_VERSION, TEST_KEYS } from "../server/server.mjs";
 import { Context } from "./context.mjs";
 import { createRecordingProxy } from "./proxy.mjs";
+import { faultsFor } from "./selection.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -69,10 +70,10 @@ export class ReferenceBackend {
   }
 
   /** Resets the server for the scenario. Resolves the keys of the run. */
-  async prepare(scenario) {
+  async prepare(scenario, driver) {
     await this.#control("reset", {});
     if (scenario.server) await this.#control("config", scenario.server);
-    if (scenario.faults) await this.#control("faults", scenario.faults);
+    if (scenario.faults) await this.#control("faults", faultsFor(scenario, driver));
     return {
       server: TEST_KEYS.server,
       browser: TEST_KEYS.browser,
@@ -180,7 +181,7 @@ export class RealServerBackend {
 
   async prepare(scenario, driver) {
     this.proxy.reset();
-    if (scenario.faults) this.proxy.addFaults(scenario.faults);
+    if (scenario.faults) this.proxy.addFaults(faultsFor(scenario, driver));
     const keys = {
       server: this.options.serverKey,
       browser: this.options.browserKey,

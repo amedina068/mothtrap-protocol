@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 
 export default {
   name: "retry_5xx",
-  description: "The server answers 503, then 500. The SDK sends again with the same ids after a wait, and the third request is accepted.",
+  retries: true,
+  description: "The server answers 503, then 500. A background sender sends again with the same ids after a wait, and the third request is accepted.",
   faults: [
     { status: 503, code: "cannot_store" },
     { status: 500, code: "internal_error" },

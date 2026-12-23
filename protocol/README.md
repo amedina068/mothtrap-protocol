@@ -33,7 +33,7 @@ The server repo gets its own copy at `docs/ingest-v1.schema.json`. The two copie
 3. If the schema title names a newer minor version than `protocol` of the lock, it also stops after the `$id` check. The pinned server has no copy of that version yet.
 4. Else it downloads the server copy at that tag with `gh api` and compares the two copies.
 
-`server_tag` is `v0.6.0`, the first released server with the schema of protocol 1.2. `image_digest` is the digest of its image. The schema is protocol 1.3, and no released server has it yet, so the script checks only the `$id`. The last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
+`server_tag` is `v0.9.0`, the first released server with the schema of protocol 1.3. `image_digest` is the digest of its image. The script compares the schema with the copy of that server. The last lock of protocol 1.2 was `v0.6.0`, the last lock of protocol 1.1 was `v0.5.0`, and the last lock of protocol 1.0 was `v0.4.0`.
 
 A later protocol version can change the schema before a server release has it. When the schema title has a newer minor version than `protocol` in `server.lock`, the script only checks the `$id`. The reference server in `contract/server` still runs the scenarios in the SDK repos.
 
@@ -41,7 +41,7 @@ A later protocol version can change the schema before a server release has it. W
 
 The server repo `amedina068/mothtrap` makes these two files. Its copies are `docs/api/ingest-v1.openapi.yaml` and the folder "Ingest v1" of the Postman collection in `docs/api/`. A Mothtrap instance serves them at `/docs/ingest-v1.json` and `/docs/postman.json`.
 
-The copy in this folder differs in two places only: the text of `info.description`, and the `$ref` of the request body, which points to `ingest-v1.schema.json` in this folder. If `PROTOCOL.md` and the OpenAPI document do not agree, `PROTOCOL.md` is correct.
+The copy in this folder differs in three places only: the text of `info.description`, the `$ref` of the request body, which points to `ingest-v1.schema.json` in this folder, and the description of the answer `RetryLater`. The server gets the new description of `RetryLater` when it copies `protocol-v1.3.2`. If `PROTOCOL.md` and the OpenAPI document do not agree, `PROTOCOL.md` is correct.
 
 To use the collection, import it into Postman. Set `baseUrl` to the URL of the server, and set `serverKey` and `browserKey` to the keys of a project. The file holds no key. Each send gets a new item id.
 

@@ -599,9 +599,16 @@ export function createReferenceServer(options = {}) {
         return;
       }
     }
+    if (fault?.largeBytes) {
+      entry.status = fault.status ?? 202;
+      res.writeHead(entry.status, { ...cors, "content-type": "application/json" });
+      res.end(JSON.stringify({ accepted: 0, rejected: 0, items: [], padding: "x".repeat(fault.largeBytes) }));
+      return;
+    }
     if (fault?.html) {
       entry.status = fault.status ?? 200;
-      res.writeHead(entry.status, { ...cors, "content-type": "text/html" });
+      const location = fault.location ? { location: fault.location } : {};
+      res.writeHead(entry.status, { ...cors, ...location, "content-type": "text/html" });
       res.end("<!doctype html><title>Proxy</title><p>Not the Mothtrap server.</p>");
       return;
     }

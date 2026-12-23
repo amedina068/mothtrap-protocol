@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { hostname, release, type } from "node:os";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { OutageClient, outageScenarios } from "./outage.mjs";
 
 const env = process.env;
 const scenario = process.argv[2];
@@ -276,6 +277,7 @@ async function exceptionChainSource() {
 }
 
 const scenarios = {
+  ...outageScenarios(() => new OutageClient({ appPath: false })),
   exception_chain_source: exceptionChainSource,
   exception_group: () =>
     send([

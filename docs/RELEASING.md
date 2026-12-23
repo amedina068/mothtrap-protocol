@@ -13,7 +13,7 @@ The SDK repos have their own release steps:
 The tags are `protocol-vX.Y.Z`:
 
 - `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.3`.
-- `Z` goes up for a change that does not change the protocol: a new scenario, a fix in the reference server, or a new runner option.
+- `Z` goes up for a change that does not change the protocol: a new scenario, a new rule of SDK behavior that changes no request and no answer, a fix in the reference server, or a new runner option.
 
 The first tag is `protocol-v1.0.0`. The first tag of protocol 1.1 is `protocol-v1.1.0`. It changes the names from rustybar to Mothtrap. The first tag of protocol 1.2 is `protocol-v1.2.0`. It adds the `deploy` item. The first tag of protocol 1.3 is `protocol-v1.3.0`. It adds the exception tree, removes the Sentry and Rollbar text, and adds the opt-in scenarios.
 

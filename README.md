@@ -5,8 +5,8 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This repo has the i
 This repo has:
 
 - the protocol (`protocol/PROTOCOL.md`) and the JSON Schema of a batch,
-- the reference ingest server, the contract runner and the 60 contract scenarios (`contract/`),
-- the `reference-client` driver, which sends hand-made batches with no SDK.
+- the reference ingest server, the contract runner and the 76 contract scenarios (`contract/`),
+- the `reference-client` and `reference-client-app-path` drivers, which send hand-made batches with no SDK.
 
 The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
 
@@ -128,6 +128,17 @@ CAUTION: Never put the server key (`mts_...` or `rbs_...`) in a `VITE_` variable
 
 Each package README has all the options, the privacy defaults and the troubleshooting list.
 
+## When Mothtrap is down
+
+A Mothtrap outage must never affect the app, and an SDK must not add latency to the app. A lost event is acceptable. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), section 7, gives the rules for each SDK:
+
+- An SDK that sends on the app path, for example in PHP, tries one time and waits 2 seconds at most.
+- A background sender, for example in a browser, tries 3 retries at most.
+- After a failed send, the SDK sends nothing for 60 seconds. Then one request finds out if the server is back.
+- An answer from a proxy, for example a maintenance page, also counts as a failed send. On the app path, a flush of more than 1 second also starts the 60 seconds.
+
+An SDK version obeys these rules when its `.protocol-ref` is `protocol-v1.3.2` or later and its drivers run the outage scenarios.
+
 ## Privacy defaults
 
 All SDKs send little personal data by default:
@@ -142,14 +153,14 @@ All SDKs send little personal data by default:
 ```
 mothtrap-protocol/
 ├── protocol/   the protocol (PROTOCOL.md), the JSON Schema, the OpenAPI document, the Postman collection and server.lock
-├── contract/   the reference server, the contract runner, the scenarios and the reference-client driver
+├── contract/   the reference server, the contract runner, the scenarios and the two reference drivers
 ├── scripts/    the schema check
 └── docs/       RELEASING.md: the protocol tags
 ```
 
 - [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.3. The owner approved version 1 on 2026-12-16.
 - [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/mothtrap-ingest.postman_collection.json`](protocol/mothtrap-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
-- [`contract/README.md`](contract/README.md) describes the reference server, the 60 contract scenarios and the drivers.
+- [`contract/README.md`](contract/README.md) describes the reference server, the 76 contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the checks.
 

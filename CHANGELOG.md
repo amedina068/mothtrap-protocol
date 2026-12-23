@@ -4,6 +4,35 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+For the tag `protocol-v1.3.2`. No protocol change: the requests and the answers stay the same, and protocol 1.3 stays the same. The rules for the behavior of an SDK change.
+
+### Added
+
+- The outage pause (`PROTOCOL.md`, section 7). After a send that fails, an SDK drops its queue and opens no connection for 60 seconds. Then one request with no retry is the probe.
+- A `2xx` or a `3xx` with no valid Mothtrap body starts an outage pause. The SDK does not follow a redirect.
+- The rules of the app path (`PROTOCOL.md`, section 7). An SDK that holds the app sends one time and waits 2 seconds at most for one flush. A flush of more than 1 second starts an outage pause.
+- The contract suite now has 76 scenarios. The new scenarios have these capabilities:
+  - `outage_pause`: `outage_pause`, `outage_proxy_error`, `outage_probe`, `outage_recovery`, `outage_html_answer`, `outage_redirect`, `outage_foreign_refusal`, `outage_key_refused`, `outage_large_answer` and `outage_retry_after`.
+  - `background_queue`: `outage_queue`.
+  - `shared_pause`: `outage_shared_pause`.
+  - `app_path`: `app_path_single_send`, `app_path_time_limit`, `app_path_split_limit` and `app_path_slow_server`.
+- The limits for an answer (`PROTOCOL.md`, section 7). An SDK reads 64 KiB at most of a body. It uses 1 hour at most from the `Retry-After` of an answer with no Mothtrap error code.
+- A background sender has a total timeout of 10 seconds for one request.
+- The content of the log line of a pause, and what an explicit command shows (`PROTOCOL.md`, section 7).
+- The field `location` of an `html` fault, for a redirect, and the fault `largeBytes`, for a large answer.
+- The variable `MOTHTRAP_OUTAGE_PAUSE_MS` for a driver: the length of the pause in the scenario.
+- The driver `reference-client-app-path`. The tests of the runner prove that each new scenario fails for a client that breaks the rule.
+
+### Changed
+
+- The scenario `sdk_never_throws` has a new requirement: a new client with a new, empty state store for each case. The runner now expects exactly 2 requests from a driver with `app_path`, and 2 or more from the others. All drivers that run this scenario must obey it, also with no new capability.
+- A `401`, `403`, `404` or `405` turns off the client only with a Mothtrap error code in the body (`PROTOCOL.md`, section 6). With no code, it starts an outage pause. Before, a short fault of a proxy turned off the client.
+- A PHP queue worker is on the app path, so it tries no retry. Before, section 7 told it to try 3 retries, and each job waited when the server was down.
+- The scenarios `retry_limit`, `retry_5xx`, `retry_after` and `idempotent_retry` are for a background sender. The runner stops with exit code 2 when a driver with the capability `app_path` names one of them.
+- The queue has a limit by count and a limit by bytes (`PROTOCOL.md`, section 2).
+- At the end of a process, an SDK waits 2 seconds at most, and 0 seconds during an outage pause (`PROTOCOL.md`, section 2).
+- `PROTOCOL.md` and `protocol/README.md` name server v0.9.0 as the first server with protocol 1.3 and as the server of the lock.
+
 ## [1.3.1] - 2026-12-22
 
 No protocol change. Protocol 1.3 stays the same.
