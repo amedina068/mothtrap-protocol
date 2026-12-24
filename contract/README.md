@@ -13,19 +13,19 @@ The runner has two backends. By default, it starts the reference server in `serv
 | `scenarios/` | One file for each scenario: the server setup, the faults and the check. |
 | `drivers/` | The drivers `reference-client` (a background sender) and `reference-client-app-path` (an SDK on the app path). They send hand-made batches with no SDK. |
 
-Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK. The `driver.json` of each driver lists its scenarios. This table gives the drivers of the SDK repos on 2026-12-21:
+Each SDK repo has its own drivers in `contract/drivers/`. A driver is a small app that runs one scenario with the real SDK. The `driver.json` of each driver lists its scenarios and its capabilities (see "Capabilities"). These are the drivers of the SDK repos:
 
-| SDK repo | Driver | What it runs | Scenarios |
-|---|---|---|---|
-| [`mothtrap-php`](https://github.com/amedina068/mothtrap-php) | `php-plain` | A PHP CLI script and a `php -S` app with `mothtrap/mothtrap-php` only. | 29: the event scenarios, the retries, the limits, `request_allow_list`, `pii_server_scrub` and `fatal_error`. Capability: `exception_source`. |
-| [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | `laravel-11`, `laravel-12`, `laravel-13` | A small Laravel app (Testbench) with `mothtrap/mothtrap-laravel`: routes, queue jobs, commands and log calls. | 21 each: the event scenarios of `php-plain` with no retry scenario, and `queue_job`, `console_command` and `log_no_double`. Capability: `exception_source`. |
-| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `browser` | A static page with the IIFE build of `@mothtrap/browser` in Chromium (Playwright). The origin of the page is not the origin of the server, so CORS is real. | 30: the event scenarios, the retries, the limits, the `browser_*` scenarios and `server_key_in_browser`. Capabilities: `exception_source` and `exception_group`. |
-| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `vue` | A Vue 3 page with `@mothtrap/vue` (ESM and an import map) in Chromium, and an Inertia SSR render in Node.js. | 5: `exception_basic`, `breadcrumbs_context`, `vue_error_handler`, `inertia_ssr` and `protocol_header`. |
-| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `react` | A React 19 page with `@mothtrap/react` (a production bundle) in Chromium, and an Inertia SSR render in Node.js. | 4: `exception_basic`, `breadcrumbs_context`, `inertia_ssr` and `protocol_header`. |
-| [`mothtrap-js`](https://github.com/amedina068/mothtrap-js) | `node` | A Node.js script with the build of `@mothtrap/node`, a `node:http` server with the Express-style middleware, and a child process for the uncaught exception. | 30: the scenarios of `php-plain` with no `fatal_error`, and `queue_job` and `log_no_double`. Capabilities: `exception_source` and `exception_group`. |
-| [`mothtrap-python`](https://github.com/amedina068/mothtrap-python) | `python-plain` | A Python script and a `wsgiref` app with the `mothtrap` package only. A child process raises the uncaught exception. | 30: the same scenarios as `node`. Capabilities: `exception_source`, `exception_group` and `in_app_rule`. |
+| Drivers | What they run |
+|---|---|
+| [`php-plain`](https://github.com/amedina068/mothtrap-php/tree/main/contract/drivers) | A PHP CLI script and a `php -S` app with `mothtrap/mothtrap-php` only. |
+| [`laravel-11`, `laravel-12`, `laravel-13`](https://github.com/amedina068/mothtrap-laravel/tree/main/contract/drivers) | A small Laravel app (Testbench) with `mothtrap/mothtrap-laravel`: routes, queue jobs, commands and log calls. |
+| [`browser`](https://github.com/amedina068/mothtrap-js/tree/main/contract/drivers) | A static page with the IIFE build of `@mothtrap/browser` in Chromium (Playwright). The origin of the page is not the origin of the server, so CORS is real. |
+| [`vue`](https://github.com/amedina068/mothtrap-js/tree/main/contract/drivers) | A Vue 3 page with `@mothtrap/vue` (ESM and an import map) in Chromium, and an Inertia SSR render in Node.js. |
+| [`react`](https://github.com/amedina068/mothtrap-js/tree/main/contract/drivers) | A React 19 page with `@mothtrap/react` (a production bundle) in Chromium, and an Inertia SSR render in Node.js. |
+| [`node`](https://github.com/amedina068/mothtrap-js/tree/main/contract/drivers) | A Node.js script with the build of `@mothtrap/node`, a `node:http` server with the Express-style middleware, and a child process for the uncaught exception. |
+| [`python-plain`](https://github.com/amedina068/mothtrap-python/tree/main/contract/drivers) | A Python script and a `wsgiref` app with the `mothtrap` package only. A child process raises the uncaught exception. |
 
-The counts do not include the opt-in scenarios (see "Capabilities"). The capabilities of each driver add their scenarios. The `laravel-*` drivers declare `exception_source` with `mothtrap-php` 0.4.0 and later (protocol 1.3). "The scenarios" below tells which drivers can run each opt-in scenario.
+The `vue` and `react` drivers run few scenarios, because the `browser` driver tests the same sender.
 
 ## Run the suite
 
@@ -142,7 +142,7 @@ A fault is one of these objects:
 
 ## Run the suite in an SDK repo
 
-Each SDK repo pins a tag of this repo in the file `.protocol-ref`, for example `protocol-v1.1.0`. The script `scripts/fetch-protocol.sh` of the SDK repo clones that tag into `.mothtrap-protocol/` and installs the reference server. Then the SDK repo runs:
+Each SDK repo pins a tag of this repo in the file `.protocol-ref`, for example `protocol-v1.3.2`. The script `scripts/fetch-protocol.sh` of the SDK repo clones that tag into `.mothtrap-protocol/` and installs the reference server. Then the SDK repo runs:
 
 ```sh
 node .mothtrap-protocol/contract/runner/run.mjs --root .
@@ -200,7 +200,7 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 
 | Removed scenario | Tag | Reason |
 |---|---|---|
-| `bridge_exception` | `protocol-v1.3.0` | Mothtrap server v0.9.0 removed the grouping bridge between rollbar-php and protocol v1. |
+| `bridge_exception` | `protocol-v1.3.0` | Mothtrap server v0.9.0 removed the grouping bridge that the scenario tested. |
 
 ## The scenarios
 
@@ -248,7 +248,7 @@ A scenario that a tag removed gets a warning, and the runner does not run it. Th
 
 ### The opt-in scenarios of a server SDK
 
-Each scenario of this table has a capability (see "Capabilities"). The SDK agents of `mothtrap-js` and `mothtrap-python` reported these cases as missing. The `reference-client` driver runs each one with the smallest code that the check needs, so CI runs each check.
+Each scenario of this table has a capability (see "Capabilities"). The `reference-client` driver runs each one with the smallest code that the check needs, so CI runs each check.
 
 | Scenario | Capability | What the driver does | Passes when | Drivers that can opt in |
 |---|---|---|---|---|
@@ -294,18 +294,9 @@ A driver tells the runner how its SDK sends:
 - A driver with no `app_path` has a background sender. The runner expects 1 request and 3 retries. The driver names the retry scenarios.
 - If one SDK has the two ways to send, it has two drivers. For example, a PHP SDK with a local agent has one driver for the direct send and one driver for the agent.
 
-To adopt the scenarios, change the driver of each SDK:
+Each driver sets the pause of its SDK from `MOTHTRAP_OUTAGE_PAUSE_MS`, so each SDK needs an option for the length of the pause. The option must accept 2 seconds.
 
-| Driver | Add to `capabilities` | Remove from `scenarios` |
-|---|---|---|
-| `php-plain` | `app_path`, `outage_pause`, `shared_pause` | `retry_limit`, `retry_5xx`, `retry_after`, `idempotent_retry` |
-| `laravel-11`, `laravel-12`, `laravel-13` | `app_path`, `outage_pause`, `shared_pause` | None |
-| `node`, `browser`, `python-plain` | `outage_pause`, `background_queue` | None |
-| `vue`, `react` | None. The `browser` driver tests the same sender. | None |
-
-Each driver also sets the pause of its SDK from `MOTHTRAP_OUTAGE_PAUSE_MS`, so each SDK needs an option for the length of the pause. The option must accept 2 seconds.
-
-Each driver that runs `sdk_never_throws` uses a new client with a new, empty state store for each case. The runner now counts the requests of this scenario, also for a driver with no new capability.
+Each driver that runs `sdk_never_throws` uses a new client with a new, empty state store for each case. The runner counts the requests of this scenario for each driver.
 
 `runner/test/outage.test.mjs` proves each scenario. It runs the runner with a client that obeys the rules, and with clients that break one rule each (`runner/fixtures/outage-client.mjs`).
 
@@ -334,9 +325,9 @@ Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3
 
 ### Scenarios of a newer protocol
 
-A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite stays green against a server of protocol 1.1, for example the Mothtrap image of v0.5.0. The image of `protocol/server.lock` (v0.9.0) has protocol 1.3, so the deploy scenarios and the scenarios of protocol 1.3 run against it.
+A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite also passes against a server of an older protocol. `protocol/server.lock` names a server release with protocol 1.3, and all these scenarios run against it.
 
-- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2, for example the image of v0.6.0.
+- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2.
 - The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
 
 ## The real-server backend
