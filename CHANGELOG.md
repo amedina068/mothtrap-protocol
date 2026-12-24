@@ -4,6 +4,11 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+### Changed
+
+- A long-running server SDK can send the first item after a quiet time early (`PROTOCOL.md`, section 2). A process that stops then loses fewer items.
+- The state store of a PHP SDK is a private folder of files by default, not the cache of the app (`PROTOCOL.md`, sections 6 and 7).
+
 ## [1.3.2] - 2026-12-23
 
 No protocol change: the requests and the answers stay the same, and protocol 1.3 stays the same. The rules for the behavior of an SDK change.
