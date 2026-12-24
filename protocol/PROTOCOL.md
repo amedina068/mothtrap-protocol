@@ -607,7 +607,7 @@ The log line of a pause has this content:
 - The length of the pause.
 - The fact that the SDK drops the events until the end of the pause.
 
-In PHP, a process often lives for one request only. Thus the pause is in a state store that all the processes of the app on one server share. The default is a private folder of files, because a cache server can also be slow or down. An app can select its cache store as an option:
+In PHP, a process often lives for one request only. Thus the pause is in a state store that the processes of the app share. The default is a private folder of files, because a cache server can also be slow or down. All the processes of the same system user on one server share this folder. To share the state between users or servers, an app can select its cache store:
 
 - One process only sends the probe. The other processes continue the pause until the result is known. If the process of the probe ends with no result, another process can send a new probe after 15 seconds. Only one process takes it over. This time is longer than each request timeout.
 - If the store is down or slow, the SDK uses the memory of the process. A fault of the store never reaches the app and never adds a wait on each event.
