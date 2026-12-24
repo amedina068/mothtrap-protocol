@@ -156,6 +156,8 @@ An SDK collects items and sends them together. These values are the defaults:
 | A queue worker or a long command (PHP, Node, Python) | 50 items, or 1 MiB of JSON, or 5 seconds since the first item, or the end of a job. |
 | A browser page | 20 items, or 5 seconds, or the `pagehide` event. |
 
+A long-running server SDK can send the first item after a quiet time early, for example after 100 ms. A quiet time is 5 seconds or more with no send. The items that follow use the values of the table. Thus a stop of the process loses fewer items, and a burst makes only one more request.
+
 On `pagehide`, a browser SDK uses `fetch` with `keepalive: true`. The browser limits all keepalive bodies of a page to 64 KiB. Thus the SDK sends at most 60 KiB on `pagehide` and drops the oldest items over that size.
 
 ### The queue bound
@@ -472,7 +474,7 @@ Each error answer has this body:
 | `500` | `internal_error` | A fault in the server. | Retry or start an outage pause (section 7). |
 | `503` | `cannot_store` | The server cannot write to the spool. | Retry or start an outage pause (section 7). |
 
-"Turn off the client" means: the SDK sends nothing more in this process. A PHP SDK stores the state in the Laravel cache for 10 minutes, so that other PHP workers stop too.
+"Turn off the client" means: the SDK sends nothing more in this process. A PHP SDK stores the state for 10 minutes in the state store of the outage pause (section 7), so that other PHP workers stop too.
 
 A `401`, `403`, `404` or `405` turns off the client only when the body has a Mothtrap error code: a text in `error.code` of the JSON body. A code that the SDK does not know also counts (section 15). With no code, the answer comes from a proxy or from another server. Then the SDK starts an outage pause (section 7), because a proxy can give such an answer for a short time.
 
@@ -605,7 +607,7 @@ The log line of a pause has this content:
 - The length of the pause.
 - The fact that the SDK drops the events until the end of the pause.
 
-In PHP, a process often lives for one request only. Thus the pause is in a state store that all the processes of the app share, for example the Laravel cache:
+In PHP, a process often lives for one request only. Thus the pause is in a state store that the processes of the app share. The default is a private folder of files, because a cache server can also be slow or down. All the processes of the same system user on one server share this folder. To share the state between users or servers, an app can select its cache store:
 
 - One process only sends the probe. The other processes continue the pause until the result is known. If the process of the probe ends with no result, another process can send a new probe after 15 seconds. Only one process takes it over. This time is longer than each request timeout.
 - If the store is down or slow, the SDK uses the memory of the process. A fault of the store never reaches the app and never adds a wait on each event.
