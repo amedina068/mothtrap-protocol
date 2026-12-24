@@ -8,6 +8,7 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 - A long-running server SDK can send the first item after a quiet time early (`PROTOCOL.md`, section 2). A process that stops then loses fewer items.
 - The state store of a PHP SDK is a private folder of files by default, not the cache of the app (`PROTOCOL.md`, sections 6 and 7).
+- A server can have a limit for each issue (`PROTOCOL.md`, sections 6, 7 and 8). It counts a repeat over this limit, answers `accepted`, and does not store the details. An SDK needs no change.
 
 ## [1.3.2] - 2026-12-23
 

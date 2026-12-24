@@ -426,7 +426,7 @@ The server answers `202 Accepted` when the batch has a valid shape and the serve
 }
 ```
 
-- `accepted` means that the item is in the spool. The worker writes it later. The worker can still drop it, for example a duplicate or an event that is larger than 1 MiB after normalization. The SDK does not see these drops. `/healthz` and the dead-letter folder show them.
+- `accepted` means that the server has the item. The item is in the spool, or it is a repeat of an issue that is over its limit on the server (section 7). The server counts such a repeat and does not store its details. It can hold the count in memory for 2 seconds at most. The worker writes the items of the spool later. The worker can still drop it, for example a duplicate or an event that is larger than 1 MiB after normalization. The SDK does not see these drops. `/healthz` and the dead-letter folder show them.
 - A duplicate `id` gets `accepted` again (section 8).
 - `mothtrap:test` uses `project_id` to print a link to the issue.
 
@@ -503,6 +503,8 @@ The HTTP handler checks only the shape of each item. The worker does the full no
 The limits of today stay: a token bucket for each key and for each project, from `rate_limit_per_minute`, with the default of `MOTHTRAP_DEFAULT_RATE_LIMIT` (`RUSTYBAR_DEFAULT_RATE_LIMIT` until server v1.0.0). One item takes one token. A deploy takes one token, as an event does.
 
 A batch can take more tokens than the bucket has. Then the server accepts the first items that fit and refuses the rest with the item code `rate_limited`. If no item fits, the answer is `429 rate_limited`. Today a request takes all its tokens or none. The v1 handler needs this partial rule. Without it, a batch of 100 items never fits a limit of 60 events each minute.
+
+A server can also have a limit for each issue. A repeat over this limit is `accepted` and takes no token from the bucket of the key and of the project. Thus an error in a loop does not hide the other errors of the project. A repeat from a browser key always takes a token from one bucket or more. An SDK does nothing for this limit.
 
 ### The headers
 
@@ -624,6 +626,7 @@ The contract scenarios `outage_*` and `app_path_*` test the rules of the app pat
 
 - Each item has a client id (`items[].id`). The SDK makes it with UUID v4 (or v7) when it captures the item. It never makes a new id for a retry.
 - For an event, the id becomes `event_id`. The table `events` has a unique key on `(project_id, event_id)`. The worker of today already drops a second event with the same id and counts it as a duplicate. The issue counters do not change.
+- A server can count an event and not store it (section 7). Then the table has no row for its id. The server must remember the ids of these events for one full minute or more, so a retry does not change the counters. If this memory is full, or if the server started again, a retry can count two times.
 - The HTTP handler does not look up the id. It answers `accepted` for a duplicate, as for a new item. Thus a retry after a lost answer is safe.
 - A deploy has the same rule in its own table: `deploys` has a unique key on `(project_id, client_id)`. The server keeps the first deploy of an id and drops a second one. The release and its commit do not change for a duplicate.
 - For the later item types, the same rule applies to their own table: a check-in and a feedback each have a unique key on `(project_id, client id)`.
