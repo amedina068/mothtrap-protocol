@@ -1,136 +1,49 @@
 # Mothtrap protocol
 
-Mothtrap (formerly rustybar) is a self-hosted error tracker. This repo has the ingest protocol v1 of [Mothtrap](https://github.com/amedina068/mothtrap) and its contract suite. The SDKs send errors and log messages with this protocol (`POST /api/ingest/v1/batch`).
+[Mothtrap](https://github.com/amedina068/mothtrap) is a self-hosted error tracker. It had the name rustybar before protocol 1.1. This repo has the ingest protocol v1 of Mothtrap and its contract suite. The SDKs send errors and log messages with this protocol (`POST /api/ingest/v1/batch`). The PHP and Laravel SDKs can also send deploys.
 
 This repo has:
 
-- the protocol (`protocol/PROTOCOL.md`) and the JSON Schema of a batch,
-- the reference ingest server, the contract runner and the 76 contract scenarios (`contract/`),
+- the protocol ([`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)) and the JSON Schema of a batch,
+- the reference ingest server, the contract runner and the contract scenarios ([`contract/`](contract/README.md)),
 - the `reference-client` and `reference-client-app-path` drivers, which send hand-made batches with no SDK.
 
-The SDKs are in their own repos. Each SDK repo pins a tag of this repo and runs its drivers against the scenarios of that tag.
-
-Status: nothing is published to Packagist, npm or PyPI yet. The server got the v1 endpoint in v0.4.0. Protocol 1.1 changes the names from rustybar to Mothtrap. The server has protocol 1.1 from v0.5.0. Until server v1.0.0, the old names stay valid. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), "Changes in 1.1", gives the rules. Protocol 1.2 adds the `deploy` item. Server v0.6.0 is the first server with protocol 1.2. Protocol 1.3 adds optional fields for linked exceptions and exception groups. Server v0.9.0 is the first server with protocol 1.3.
+If you want to send errors from an app, you do not need this repo. Use an SDK from the table below.
 
 ## The SDKs
 
-| Package | Registry | Repo | Purpose |
-|---|---|---|---|
-| `mothtrap/mothtrap-php` | Packagist | [`amedina068/mothtrap-php`](https://github.com/amedina068/mothtrap-php) | The PHP core: client, scope, serializer, transport and error handlers. No framework code. |
-| `mothtrap/mothtrap-laravel` | Packagist | [`amedina068/mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs, `mothtrap:test`. |
-| `@mothtrap/browser` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The browser core: global handlers, stack parser, breadcrumbs, transport with no preflight. |
-| `@mothtrap/vue` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
-| `@mothtrap/react` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The React 18 and 19 integration: the error boundary, the root error handlers and the Inertia helper. Safe for Inertia SSR. |
-| `@mothtrap/node` | npm | [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js) | The Node.js SDK: the process handlers, the scope for each request, and the Express-style middleware. |
-| `mothtrap` | PyPI | [`amedina068/mothtrap-python`](https://github.com/amedina068/mothtrap-python) | The Python SDK: the exception hook, the logging handler, and the WSGI, ASGI, Django and Flask integrations. |
+Each SDK is in its own repo. The README of each package has the install steps, the options and the troubleshooting list.
 
-## Support
+| Package | README | Purpose |
+|---|---|---|
+| [`mothtrap/mothtrap-php`](https://packagist.org/packages/mothtrap/mothtrap-php) | [`mothtrap-php`](https://github.com/amedina068/mothtrap-php#readme) | The PHP core: client, scope, serializer, transport and error handlers. No framework code. |
+| [`mothtrap/mothtrap-laravel`](https://packagist.org/packages/mothtrap/mothtrap-laravel) | [`mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel#readme) | The Laravel integration: exception handler, log channel, queue, console, breadcrumbs and `mothtrap:test`. |
+| [`@mothtrap/browser`](https://www.npmjs.com/package/@mothtrap/browser) | [`mothtrap-js/browser`](https://github.com/amedina068/mothtrap-js/tree/main/browser#readme) | The browser core: global handlers, stack parser, breadcrumbs and a transport with no preflight. |
+| [`@mothtrap/vue`](https://www.npmjs.com/package/@mothtrap/vue) | [`mothtrap-js/vue`](https://github.com/amedina068/mothtrap-js/tree/main/vue#readme) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
+| [`@mothtrap/react`](https://www.npmjs.com/package/@mothtrap/react) | [`mothtrap-js/react`](https://github.com/amedina068/mothtrap-js/tree/main/react#readme) | The React 18 and 19 integration: the error boundary, the root error handlers and the Inertia helper. Safe for Inertia SSR. |
+| [`@mothtrap/node`](https://www.npmjs.com/package/@mothtrap/node) | [`mothtrap-js/node`](https://github.com/amedina068/mothtrap-js/tree/main/node#readme) | The Node.js SDK: the process handlers, the scope for each request and the Express-style middleware. |
+| [`mothtrap`](https://pypi.org/project/mothtrap/) | [`mothtrap-python`](https://github.com/amedina068/mothtrap-python#readme) | The Python SDK: the exception hook, the logging handler, and the integrations for WSGI, ASGI (FastAPI and Starlette), Django, Flask and Celery. |
 
-| SDK | Protocol | Oldest server | Runtimes |
-|---|---|---|---|
-| PHP 0.2.x | 1.1 | v0.4.0 | PHP 8.2 to 8.5, Laravel 11, 12 and 13 |
-| JS 0.2.x | 1.1 | v0.4.0 | Modern browsers, Vue 3.3 and later, Inertia 1 to 3 |
-| PHP 0.1.x | 1.0 | v0.4.0 | PHP 8.2 to 8.5, Laravel 11, 12 and 13 |
-| JS 0.1.x | 1.0 | v0.4.0 | Modern browsers, Vue 3.3 and later, Inertia 1 to 3 |
+Each SDK repo pins a tag of this repo in its file `.protocol-ref`. The CI of the SDK repo runs its drivers against the scenarios of that tag.
 
-A server older than v0.5.0 accepts only the keys with the old prefixes `rbs_` and `rbp_`. The new prefixes `mts_` and `mtp_` need server v0.5.0.
+## Versions
 
-SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
+The protocol version is 1.3. The current release of each SDK speaks protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
 
-## Quick start: Laravel with Vue and Inertia
+| Protocol | First server | What it adds |
+|---|---|---|
+| 1.0 | v0.4.0 | The item type `event`. |
+| 1.1 | v0.5.0 | The Mothtrap names in place of the rustybar names. |
+| 1.2 | v0.6.0 | The item type `deploy`. |
+| 1.3 | v0.9.0 | Optional fields for linked exceptions and exception groups. |
 
-This is the shape of a Laravel app with Vue and Inertia, such as the apps of the owner.
+The [releases of the server](https://github.com/amedina068/mothtrap/releases) give the newest server version.
 
-### The back end
-
-1. Open the project in Mothtrap. Copy the server key (`mts_...`) and the browser key (`mtp_...`) from the Keys page.
-2. Install the package:
-
-   ```sh
-   composer require mothtrap/mothtrap-laravel
-   ```
-
-3. Add the values to `.env`:
-
-   ```dotenv
-   MOTHTRAP_URL=https://errors.example.com
-   MOTHTRAP_KEY=mts_...
-   ```
-
-4. In `config/logging.php`, add the channel and put it in the `stack` channel:
-
-   ```php
-   'stack' => [
-       'driver' => 'stack',
-       'channels' => ['daily', 'mothtrap'],
-   ],
-
-   'mothtrap' => [
-       'driver' => 'mothtrap',
-       'level' => 'warning',
-   ],
-   ```
-
-5. Set the release in the deploy script, before `config:cache`:
-
-   ```sh
-   export MOTHTRAP_RELEASE="$(git rev-parse --short HEAD)"
-   ```
-
-6. Send a test exception and a test message:
-
-   ```sh
-   php artisan mothtrap:test
-   ```
-
-Exceptions need no step. The package registers itself with the exception handler of Laravel.
-
-### The front end
-
-1. Install the packages:
-
-   ```sh
-   npm install @mothtrap/browser @mothtrap/vue
-   ```
-
-2. Add the values to `.env`:
-
-   ```dotenv
-   VITE_MOTHTRAP_URL="${MOTHTRAP_URL}"
-   VITE_MOTHTRAP_BROWSER_KEY=mtp_...
-   VITE_MOTHTRAP_RELEASE="${MOTHTRAP_RELEASE}"
-   ```
-
-3. In `resources/js/app.js` (or `app.ts`), install the plugin in `setup` of `createInertiaApp`:
-
-   ```js
-   import { createMothtrap } from '@mothtrap/vue'
-   import { instrumentInertia } from '@mothtrap/vue/inertia'
-   import { router } from '@inertiajs/vue3'
-
-   // in setup({ el, App, props, plugin }):
-   const app = createApp({ render: () => h(App, props) }).use(plugin)
-   app.use(createMothtrap({
-     url: import.meta.env.VITE_MOTHTRAP_URL,
-     key: import.meta.env.VITE_MOTHTRAP_BROWSER_KEY,
-     environment: import.meta.env.MODE,
-     release: import.meta.env.VITE_MOTHTRAP_RELEASE,
-   }))
-   instrumentInertia(router, {
-     user: (page) => (page.props.auth?.user ? { id: page.props.auth.user.id } : null),
-   })
-   app.mount(el)
-   ```
-
-The SSR entry (`resources/js/ssr.js`) needs no change. On the SSR server, the plugin installs nothing.
-
-CAUTION: Never put the server key (`mts_...` or `rbs_...`) in a `VITE_` variable. Vite copies each `VITE_` variable into the public bundle. The server refuses a server key from a browser page.
-
-Each package README has all the options, the privacy defaults and the troubleshooting list.
+The old names stay valid until server v1.0.0. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md#changes-in-11), "Changes in 1.1", gives the rules. A server older than v0.5.0 accepts only the keys with the old prefixes `rbs_` and `rbp_`. The new prefixes `mts_` and `mtp_` need server v0.5.0.
 
 ## When Mothtrap is down
 
-A Mothtrap outage must never affect the app, and an SDK must not add latency to the app. A lost event is acceptable. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), section 7, gives the rules for each SDK:
+A Mothtrap outage must never affect the app, and an SDK must not add latency to the app. A lost event is acceptable. [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md#7-rate-limits-and-retries), section 7, gives the rules for each SDK:
 
 - An SDK that sends on the app path, for example in PHP, tries one time and waits 2 seconds at most.
 - A background sender, for example in a browser, tries 3 retries at most.
@@ -154,15 +67,16 @@ All SDKs send little personal data by default:
 mothtrap-protocol/
 ├── protocol/   the protocol (PROTOCOL.md), the JSON Schema, the OpenAPI document, the Postman collection and server.lock
 ├── contract/   the reference server, the contract runner, the scenarios and the two reference drivers
-├── scripts/    the schema check
+├── scripts/    the checks of the schema, the OpenAPI document and the Postman collection
 └── docs/       RELEASING.md: the protocol tags
 ```
 
-- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.3. The owner approved version 1 on 2026-12-16.
+- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.3.
 - [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/mothtrap-ingest.postman_collection.json`](protocol/mothtrap-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
-- [`contract/README.md`](contract/README.md) describes the reference server, the 76 contract scenarios and the drivers.
+- [`contract/README.md`](contract/README.md) describes the reference server, the contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the checks.
+- [`CHANGELOG.md`](CHANGELOG.md) gives the changes of each protocol tag.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup, the checks and the address for a security problem.
 
 ## License
 

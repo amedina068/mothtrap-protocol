@@ -1,13 +1,13 @@
 # Contributing
 
-This repo holds the Mothtrap ingest protocol v1, the reference server and the contract suite. The SDKs are in their own repos:
+This repo has the Mothtrap ingest protocol v1, the reference server and the contract suite. The SDKs are in their own repos:
 
 - [`amedina068/mothtrap-php`](https://github.com/amedina068/mothtrap-php)
 - [`amedina068/mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel)
 - [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js)
 - [`amedina068/mothtrap-python`](https://github.com/amedina068/mothtrap-python)
 
-Send an issue about one SDK to the repo of that SDK. Send an issue about the protocol, the schema or a scenario to this repo.
+Report a problem of one SDK in the repo of that SDK. Report a problem of the protocol, the schema or a scenario in this repo.
 
 ## Before you start
 
@@ -46,8 +46,9 @@ node ../mothtrap-protocol/contract/runner/run.mjs --root .
 1. Change `protocol/PROTOCOL.md` and `protocol/ingest-v1.schema.json`.
 2. Change the reference server in `contract/server` and its tests.
 3. Add or change the scenarios in `contract/scenarios`.
-4. Merge the pull request and make a new protocol tag. [`docs/RELEASING.md`](docs/RELEASING.md) gives the steps.
-5. In each SDK repo, change the SDK and its tests. In the same pull request, set the new tag in `.protocol-ref`.
+4. Add the change to `CHANGELOG.md`, under "Unreleased".
+5. Merge the pull request and make a new protocol tag. [`docs/RELEASING.md`](docs/RELEASING.md) gives the steps.
+6. In each SDK repo, change the SDK and its tests. In the same pull request, set the new tag in `.protocol-ref`.
 
 A minor protocol version (1.x) can only add. `PROTOCOL.md`, section 15, gives the rules.
 
@@ -61,4 +62,4 @@ A minor protocol version (1.x) can only add. `PROTOCOL.md`, section 15, gives th
 
 ## Security
 
-Do not open a public issue for a security problem. Write to the owner through the contact on the GitHub profile of `amedina068`.
+Do not open a public issue for a security problem. Use the [private report form](https://github.com/amedina068/mothtrap/security/advisories/new) of the Mothtrap server repo, also for a problem of the protocol or of an SDK.

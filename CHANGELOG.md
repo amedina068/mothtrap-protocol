@@ -9,6 +9,7 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 - A long-running server SDK can send the first item after a quiet time early (`PROTOCOL.md`, section 2). A process that stops then loses fewer items.
 - The state store of a PHP SDK is a private folder of files by default, not the cache of the app (`PROTOCOL.md`, sections 6 and 7).
 - A server can have a limit for each issue (`PROTOCOL.md`, sections 6, 7 and 8). It counts a repeat over this limit, answers `accepted`, and does not store the details. An SDK needs no change.
+- The texts of the repo are shorter and give the current SDKs and servers. No rule of the protocol changes.
 
 ## [1.3.2] - 2026-12-23
 
@@ -51,19 +52,19 @@ No protocol change. Protocol 1.3 stays the same.
 
 ### Removed
 
-- The note that server v0.9.0 removed the Sentry and Rollbar routes, in `README.md` and in the introduction of `PROTOCOL.md`.
+- The note that server v0.9.0 removed the routes for the SDKs of other error trackers, in `README.md` and in the introduction of `PROTOCOL.md`.
 
 ## [1.3.0] - 2026-12-21
 
-Protocol 1.3. Mothtrap server v0.9.0 removes the Sentry and Rollbar routes, and copies this `PROTOCOL.md` with no Sentry or Rollbar text.
+Protocol 1.3. Mothtrap server v0.9.0 removes the routes for the SDKs of other error trackers. It copies this `PROTOCOL.md`, which has no text about these routes.
 
 ### Added
 
-- Protocol 1.3: the optional fields `source`, `exception_id`, `parent_id` and `is_exception_group` in `exceptions[].mechanism` (`PROTOCOL.md`, "Changes in 1.3" and section 10, "Linked exceptions and exception groups"). An event tells the kind of each link between two exceptions, and holds an `ExceptionGroup` or an `AggregateError` as a tree. A server of protocol 1.2 drops the fields and reads the list as a chain.
+- Protocol 1.3: the optional fields `source`, `exception_id`, `parent_id` and `is_exception_group` in `exceptions[].mechanism` (`PROTOCOL.md`, "Changes in 1.3" and section 10, "Linked exceptions and exception groups"). An event tells the kind of each link between two exceptions, and has an `ExceptionGroup` or an `AggregateError` as a tree. A server of protocol 1.2 drops the fields and reads the list as a chain.
 - The schema has the four fields. Its title is protocol 1.3. The OpenAPI document is version 1.3.0.
 - The reference server speaks protocol 1.3. In strict mode, it refuses an event with a broken exception tree with `invalid_item`.
-- Capabilities: a scenario with `capability` runs only for a driver that lists the capability in `capabilities` of `driver.json`, or that names the scenario. Thus the new scenarios do not change the results of the drivers of today.
-- The opt-in scenarios of a server SDK, with their capabilities: `uncaught_exit_flush` (`uncaught_exit`), `unhandled_rejection` (`unhandled_rejection`), `scope_isolation` (`concurrent_scopes`), `source_context` (`source_context`), `in_app_rule` (`in_app_rule`), `server_name_os` (`host_context`) and `queue_overflow` (`queue_bound`). The SDK agents of `mothtrap-js` and `mothtrap-python` reported these cases as missing.
+- Capabilities: a scenario with `capability` runs only for a driver that lists the capability in `capabilities` of `driver.json`, or that names the scenario. Thus the new scenarios do not change the results of a driver that does not name them.
+- The opt-in scenarios of a server SDK, with their capabilities: `uncaught_exit_flush` (`uncaught_exit`), `unhandled_rejection` (`unhandled_rejection`), `scope_isolation` (`concurrent_scopes`), `source_context` (`source_context`), `in_app_rule` (`in_app_rule`), `server_name_os` (`host_context`) and `queue_overflow` (`queue_bound`).
 - The opt-in scenarios of protocol 1.3: `exception_chain_source` (`exception_source`) and `exception_group` (`exception_group`). The runner skips them on a server of protocol 1.2.
 - `PROTOCOL.md` has the rules that the new scenarios test. Section 2 has the queue bound and the end of a process. Section 10 has the explicit in-app rule, the source lines, the default `server_name` and `os` context, and the scope of a request or a task.
 - The `reference-client` driver runs each new scenario, so CI runs each check. The contract suite now has 60 scenarios.
@@ -75,11 +76,11 @@ Protocol 1.3. Mothtrap server v0.9.0 removes the Sentry and Rollbar routes, and 
 - The planned item types move one minor version: `check_in` is protocol 1.4 and `feedback` is protocol 1.5.
 - `PROTOCOL.md`, section 14, is now "Grouping": the grouping rules of protocol v1. The section numbers do not change.
 - `PROTOCOL.md`, section 9, uses the constant names of the server: `http::MAX_BATCH_BYTES` and `http::MAX_BATCH_ITEMS`.
-- `protocol/server.lock` pins server `v0.6.0` with protocol `1.2` and the digest of the image `ghcr.io/amedina068/mothtrap:0.6.0`. `scripts/check-schema.mjs` compared the schema with the copy of v0.6.0 until the schema became protocol 1.3. Now it checks only the `$id`, until a server release has the schema of 1.3.
+- `protocol/server.lock` pins server `v0.6.0` with protocol `1.2` and the digest of the image `ghcr.io/amedina068/mothtrap:0.6.0`. `scripts/check-schema.mjs` compared the schema with the copy of v0.6.0 until the schema became protocol 1.3. Until `protocol-v1.3.1`, it checked only the `$id`.
 
 ### Removed
 
-- The Sentry and Rollbar text of `PROTOCOL.md`: the legacy key kinds and routes, the migration goal, the grouping bridge between rollbar-php and protocol v1, and the closure fallback of v0.3.3. The names of protocol 1.0 (`rbs_`, `rbp_`, `Rustybar-Protocol`) stay until server v1.0.0.
+- The text of `PROTOCOL.md` about the SDKs of other error trackers: the legacy key kinds and routes, the migration goal, the grouping bridge to protocol v1, and the closure fallback of v0.3.3. The names of protocol 1.0 (`rbs_`, `rbp_`, `Rustybar-Protocol`) stay until server v1.0.0.
 - The empty scenario `bridge_exception`. A driver that still names it gets a warning, and the runner does not run it.
 
 ## [1.2.0] - 2026-12-18
@@ -88,7 +89,7 @@ Protocol 1.2. Mothtrap server v0.6.0 is the first server with protocol 1.2.
 
 ### Added
 
-- The item type `deploy` (`PROTOCOL.md`, section 12). A deploy tells the server that a release went to an environment, and which commit it holds. Only a server key can send a deploy. A browser key gets the item code `item_type_not_allowed`. (#21)
+- The item type `deploy` (`PROTOCOL.md`, section 12). A deploy tells the server that a release went to an environment, and which commit it has. Only a server key can send a deploy. A browser key gets the item code `item_type_not_allowed`. (#21)
 - The schema has the new definition `deploy`. The OpenAPI document, the Postman collection and the reference server have the deploy item. (#21)
 - The contract scenarios `deploy_accepted`, `deploy_with_commit`, `deploy_duplicate_is_idempotent` and `deploy_browser_key_refused`. Each one has `protocol: "1.2"`, so the runner skips it on a server of protocol 1.1. (#21)
 - The section "Allowed origins" (`PROTOCOL.md`, section 4) documents the list `allowed_origins` of a browser key and the answer `403 origin_not_allowed`. The code was in the error table of protocol 1.0, so the protocol version does not change for it. Mothtrap server v0.6.0 adds the list. (#20)
