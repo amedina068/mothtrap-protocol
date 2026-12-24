@@ -22,7 +22,7 @@ Each SDK is in its own repo. The README of each package has the install steps, t
 | [`@mothtrap/vue`](https://www.npmjs.com/package/@mothtrap/vue) | [`mothtrap-js/vue`](https://github.com/amedina068/mothtrap-js/tree/main/vue#readme) | The Vue 3 plugin and the Inertia helper. Safe for Inertia SSR. |
 | [`@mothtrap/react`](https://www.npmjs.com/package/@mothtrap/react) | [`mothtrap-js/react`](https://github.com/amedina068/mothtrap-js/tree/main/react#readme) | The React 18 and 19 integration: the error boundary, the root error handlers and the Inertia helper. Safe for Inertia SSR. |
 | [`@mothtrap/node`](https://www.npmjs.com/package/@mothtrap/node) | [`mothtrap-js/node`](https://github.com/amedina068/mothtrap-js/tree/main/node#readme) | The Node.js SDK: the process handlers, the scope for each request and the Express-style middleware. |
-| [`mothtrap`](https://pypi.org/project/mothtrap/) | [`mothtrap-python`](https://github.com/amedina068/mothtrap-python#readme) | The Python SDK: the exception hook, the logging handler, and the integrations for WSGI, ASGI (FastAPI and Starlette), Django, Flask and Celery. |
+| [`mothtrap`](https://pypi.org/project/mothtrap/) | [`mothtrap-python`](https://github.com/amedina068/mothtrap-python#readme) | The Python SDK: the exception hook, the logging handler, and the integrations for WSGI, ASGI (FastAPI and Starlette), Django, Flask, Celery and RQ. |
 
 Each SDK repo pins a tag of this repo in its file `.protocol-ref`. The CI of the SDK repo runs its drivers against the scenarios of that tag.
 
