@@ -22,7 +22,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { fingerprintOf, titleOf } from "./grouping.mjs";
 
-export const PROTOCOL_VERSION = "1.3";
+export const PROTOCOL_VERSION = "1.4";
 export const MIB = 1024 * 1024;
 
 /**

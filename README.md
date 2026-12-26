@@ -28,7 +28,7 @@ Each SDK repo pins a tag of this repo in its file `.protocol-ref`. The CI of the
 
 ## Versions
 
-The protocol version is 1.3. The current release of each SDK speaks protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
+The protocol version is 1.4. The current release of each SDK speaks protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
 
 | Protocol | First server | What it adds |
 |---|---|---|
@@ -36,6 +36,7 @@ The protocol version is 1.3. The current release of each SDK speaks protocol 1.3
 | 1.1 | v0.5.0 | The Mothtrap names in place of the rustybar names. |
 | 1.2 | v0.6.0 | The item type `deploy`. |
 | 1.3 | v0.9.0 | Optional fields for linked exceptions and exception groups. |
+| 1.4 | v0.12.0 | The optional field `debug_meta`: the debug ids of the JavaScript files. |
 
 The [releases of the server](https://github.com/amedina068/mothtrap/releases) give the newest server version.
 
@@ -71,7 +72,7 @@ mothtrap-protocol/
 └── docs/       RELEASING.md: the protocol tags
 ```
 
-- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.3.
+- [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md) is the ingest protocol v1, version 1.4.
 - [`protocol/ingest-v1.openapi.yaml`](protocol/ingest-v1.openapi.yaml) is the endpoint in OpenAPI 3.1 form. [`protocol/mothtrap-ingest.postman_collection.json`](protocol/mothtrap-ingest.postman_collection.json) is a Postman collection for it. [`protocol/README.md`](protocol/README.md) tells how to use them.
 - [`contract/README.md`](contract/README.md) describes the reference server, the contract scenarios and the drivers.
 - [`docs/RELEASING.md`](docs/RELEASING.md) describes the protocol tags that the SDK repos pin.

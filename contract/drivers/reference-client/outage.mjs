@@ -259,7 +259,7 @@ export class OutageClient {
         headers: {
           authorization: `Bearer ${env.MOTHTRAP_SERVER_KEY}`,
           "content-type": "application/json",
-          "mothtrap-protocol": "1.3",
+          "mothtrap-protocol": "1.4",
           "user-agent": "mothtrap.contract.reference/0.1.0",
         },
         body: JSON.stringify({

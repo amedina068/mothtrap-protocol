@@ -4,7 +4,7 @@ This folder is the contract between the SDKs and the Mothtrap server.
 
 | File | Content |
 |---|---|
-| `PROTOCOL.md` | The ingest protocol, version 1.3. |
+| `PROTOCOL.md` | The ingest protocol, version 1.4. |
 | `ingest-v1.schema.json` | The JSON Schema (draft 2020-12) of a batch. Each SDK test validates the batches of the SDK against it. |
 | `server.lock` | The Mothtrap server release that has the same schema: its protocol version, its tag and the digest of its image. |
 | `ingest-v1.openapi.yaml` | The endpoint `POST /api/ingest/v1/batch` in OpenAPI 3.1 form: the keys, the answers, the headers and each error code. Its request body refers to `ingest-v1.schema.json`. |

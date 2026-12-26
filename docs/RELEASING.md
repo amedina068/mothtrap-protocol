@@ -13,7 +13,7 @@ The SDK repos have their own release steps:
 
 The tags are `protocol-vX.Y.Z`:
 
-- `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.3`.
+- `X.Y` is the protocol version of `PROTOCOL.md`. Today it is `1.4`.
 - `Z` goes up for a change that does not change the protocol: a new scenario, a new rule of SDK behavior that changes no request and no answer, a fix in the reference server, or a new runner option.
 
 [`CHANGELOG.md`](../CHANGELOG.md) gives the changes of each tag.

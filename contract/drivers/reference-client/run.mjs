@@ -276,9 +276,25 @@ async function exceptionChainSource() {
   };
 }
 
+/** The stack goes through the first of two files with a debug id, so the event has only its id. */
+async function debugIds() {
+  const file = "/build/assets/app-3f9c2a1b.js";
+  const debugId = "85314830-023f-4cf1-a267-535f4e37bb17";
+  const url = `https://shop.example.com${file}`;
+  await send([
+    event({
+      platform: "javascript",
+      exceptions: [{ type: "Error", message: "contract debug_ids", frames: [{ abs_path: url, file: url, line: 1, column: 420 }] }],
+      debug_meta: { images: [{ type: "sourcemap", code_file: url, debug_id: debugId }] },
+    }),
+  ]);
+  return { expect: { debug_ids: [{ file, debug_id: debugId }] } };
+}
+
 const scenarios = {
   ...outageScenarios(() => new OutageClient({ appPath: false })),
   exception_chain_source: exceptionChainSource,
+  debug_ids: debugIds,
   exception_group: () =>
     send([
       event({
