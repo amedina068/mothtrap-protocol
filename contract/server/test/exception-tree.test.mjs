@@ -103,6 +103,6 @@ describe("the exception tree (protocol 1.3)", () => {
       body: JSON.stringify(batch(group())),
     });
     assert.equal(response.status, 202);
-    assert.equal(response.headers.get("mothtrap-protocol"), "1.3");
+    assert.equal(response.headers.get("mothtrap-protocol"), "1.4");
   });
 });

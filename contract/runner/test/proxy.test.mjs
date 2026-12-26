@@ -53,8 +53,8 @@ test("forwards a batch and records the request and the answer", async () => {
   assert.equal(record.batch.items[0].id, id(1));
   assert.ok(record.decoded_bytes > record.raw_bytes);
   assert.equal(record.response.items[0].status, "accepted");
-  assert.equal(record.response_headers["mothtrap-protocol"], "1.3");
-  assert.equal(record.response_headers["rustybar-protocol"], "1.3");
+  assert.equal(record.response_headers["mothtrap-protocol"], "1.4");
+  assert.equal(record.response_headers["rustybar-protocol"], "1.4");
   assert.equal(record.key_source, "header");
 });
 
@@ -174,7 +174,7 @@ test("a scenario of a newer protocol is skipped on an older server", () => {
 });
 
 test("serverProtocol reads the protocol version of the server, also from an old server", async () => {
-  assert.equal(await serverProtocol(base), "1.3");
+  assert.equal(await serverProtocol(base), "1.4");
   const old = createReferenceServer();
   const url = await old.listen();
   try {

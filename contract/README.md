@@ -99,7 +99,7 @@ It obeys `PROTOCOL.md`:
 - The token bucket of section 7 with the partial take, the `RateLimit-*` headers, `Retry-After` and `Mothtrap-Rate-Limits`.
 - The names of protocol 1.0 ("Changes in 1.1"): the key prefixes `rbs_` and `rbp_`, and the request header `Rustybar-Protocol`. Each answer has `Mothtrap-Protocol` and `Rustybar-Protocol`, and each rate-limit entry is in `Mothtrap-Rate-Limits` and in `Rustybar-Rate-Limits`.
 - Idempotency (section 8): a duplicate id gets `accepted` and the server keeps one event or one deploy.
-- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.3.
+- The protocol headers on each answer of the ingest path, also on an error answer. The default protocol version is 1.4.
 
 It is stricter than the Mothtrap server in one way. In the strict mode (the default), it validates each batch against `protocol/ingest-v1.schema.json`:
 
@@ -262,6 +262,7 @@ Each scenario of this table has a capability (see "Capabilities"). The `referenc
 | `console_command` | `console_command` | See the table above. Can print `expect.command` when the command has another name. | See the table above. | `laravel-*` (by name), `node`, `python-plain` |
 | `exception_chain_source` | `exception_source` | Protocol 1.3. Sends one event for each chain of exceptions, for example `raise ... from cause` and an implicit context in Python, or `new Error(message, { cause })` in JavaScript. Prints `expect.chains`: for each event, the `message` of the first exception and the `sources` of the others. | Each linked exception has `mechanism.type` `chained`, the expected `source`, `exception_id` (its position) and `parent_id` (the exception before it). The first exception has `exception_id` 0. | `node`, `python-plain`, `php-plain`, `laravel-*`, `browser` |
 | `exception_group` | `exception_group` | Protocol 1.3. Sends an `ExceptionGroup` or an `AggregateError` with the message `group` and the members `first` and `second`. | The first exception has `is_exception_group` true and `exception_id` 0. The two members have `parent_id` 0 and the sources `exceptions[0]` and `exceptions[1]` (or `errors[0]` and `errors[1]`), in order. | `node`, `python-plain`, `browser` |
+| `debug_ids` | `debug_ids` | Protocol 1.4. Loads two JavaScript files with a debug id. Throws from the first file and calls nothing of the second file. Prints `expect.debug_ids`: `{file, debug_id}` for each file in the stack, where `file` is the end of its URL or path. | `debug_meta.images` has one image for each entry of `expect.debug_ids`, and no other image. Each `code_file` is the `abs_path` of a frame. | `browser`, `node` |
 
 ### The outage scenarios
 
@@ -325,9 +326,9 @@ Each deploy scenario uses a new release name, for example `contract-deploy@1a2b3
 
 ### Scenarios of a newer protocol
 
-A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite also passes against a server of an older protocol. `protocol/server.lock` names a server release with protocol 1.3, and all these scenarios run against it.
+A scenario can name the oldest protocol version that it needs in the field `protocol`, for example `protocol: "1.2"` for the deploy scenarios. The runner skips the scenario on a server of an older protocol, with the reason. Thus the suite also passes against a server of an older protocol. `protocol/server.lock` names a server release with protocol 1.3. The scenario `debug_ids` needs protocol 1.4, so the runner skips it on that server.
 
-- The reference backend has protocol 1.3. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2.
+- The reference backend has protocol 1.4. The scenarios `exception_chain_source` and `exception_group` have `protocol: "1.3"`, so the runner skips them on a server of protocol 1.2.
 - The real-server backend reads the protocol of the server one time at the start: it sends a `GET` to the ingest path and reads `Mothtrap-Protocol` (or `Rustybar-Protocol`) of the `405` answer. A `GET` needs no key and does not count as a key failure.
 
 ## The real-server backend

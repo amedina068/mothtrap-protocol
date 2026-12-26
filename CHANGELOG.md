@@ -4,12 +4,24 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+Protocol 1.4. Mothtrap server v0.12.0 is the first server with it.
+
+### Added
+
+- Protocol 1.4: the optional event field `debug_meta` with the debug ids of the JavaScript files in the stack (`PROTOCOL.md`, "Changes in 1.4" and section 10). The server can then find a source map with no release.
+- The schema has the field. Its title is protocol 1.4. The OpenAPI document is version 1.4.0.
+- The reference server speaks protocol 1.4.
+- The opt-in scenario `debug_ids` of protocol 1.4 (capability `debug_ids`). The runner skips it on a server of an older protocol.
+
 ### Changed
 
 - A long-running server SDK can send the first item after a quiet time early (`PROTOCOL.md`, section 2). A process that stops then loses fewer items.
 - The state store of a PHP SDK is a private folder of files by default, not the cache of the app (`PROTOCOL.md`, sections 6 and 7).
 - A server can have a limit for each issue (`PROTOCOL.md`, sections 6, 7 and 8). It counts a repeat over this limit, answers `accepted`, and does not store the details. An SDK needs no change.
-- The texts of the repo are shorter and give the current SDKs and servers. No rule of the protocol changes.
+- The planned item types move one minor version: `check_in` is 1.5 and `feedback` is 1.6.
+- The texts of the repo are shorter and give the current SDKs and servers.
 
 ## [1.3.2] - 2026-12-23
 

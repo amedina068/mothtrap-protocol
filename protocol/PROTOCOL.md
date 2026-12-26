@@ -2,7 +2,16 @@
 
 The source of this text is `protocol/PROTOCOL.md` in the repo [`amedina068/mothtrap-protocol`](https://github.com/amedina068/mothtrap-protocol). The server repo [`amedina068/mothtrap`](https://github.com/amedina068/mothtrap) has a copy of it in `docs/ingest-v1.md`. The paths `src/`, `crates/`, `tests/` and `docs/` in this text are paths of the server repo.
 
-This file describes protocol 1.3. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2. Server v0.9.0 is the first server with protocol 1.3.
+This file describes protocol 1.4. Mothtrap server v0.5.0 is the first server with protocol 1.1. Server v0.6.0 is the first server with protocol 1.2. Server v0.9.0 is the first server with protocol 1.3. Server v0.12.0 is the first server with protocol 1.4.
+
+## Changes in 1.4
+
+Protocol 1.4 adds the optional event field `debug_meta` (section 10, "`debug_meta`"). It gives the debug id of each JavaScript file in the stack of the event. The server finds the source map of a file with this id, so the event and the map need no release.
+
+- The names are the names of the model of the server (`docs/event-model.md`).
+- A server of protocol 1.3 or older drops the field (section 15). Then it finds the maps by release, as before. Thus an SDK can send the field to each server.
+- The schema has the field in `event` (section 11).
+- The planned item types move one minor version: `check_in` is 1.5 and `feedback` is 1.6.
 
 ## Changes in 1.3
 
@@ -13,7 +22,7 @@ Protocol 1.3 adds four optional fields to `exceptions[].mechanism`: `source`, `e
 - `is_exception_group` is true for an `ExceptionGroup` in Python and for an `AggregateError` in JavaScript.
 - A server of protocol 1.2 or older drops the four fields (section 15) and reads the list as a chain. Thus an SDK can send the fields to each server.
 - The schema has the four fields in `exception.mechanism` (section 11).
-- The planned item types move one minor version: `check_in` is 1.4 and `feedback` is 1.5.
+- The planned item types move one minor version: `check_in` is 1.4 and `feedback` is 1.5. Protocol 1.4 moves them again (see "Changes in 1.4").
 
 The fields are a protocol change, not a convention in `mechanism.data`, for these reasons:
 
@@ -115,7 +124,7 @@ These words have one meaning in this file:
 | Body | One JSON object, UTF-8 (section 5). |
 | `Content-Type` | `application/json`. A browser can send `text/plain;charset=UTF-8` (section 4). Other types get `415`. |
 | `Content-Encoding` | None, `gzip` or `zstd`. |
-| Protocol header | `Mothtrap-Protocol: 1.3` (the minor version that the SDK speaks). Until server v1.0.0, the server also accepts `Rustybar-Protocol`. |
+| Protocol header | `Mothtrap-Protocol: 1.4` (the minor version that the SDK speaks). Until server v1.0.0, the server also accepts `Rustybar-Protocol`. |
 | `User-Agent` | `<sdk name>/<sdk version>`, for example `mothtrap.php.laravel/1.0.0`. A browser keeps its own `User-Agent`. |
 
 The path has no project id. The key tells the server the project.
@@ -217,9 +226,9 @@ A key that does not match `^(mt|rb)[sp]_[0-9a-f]{32}$` gets `401` with the code 
 | Action | `server` | `browser` |
 |---|---|---|
 | Send `event` items | yes | yes |
-| Send `feedback` items (protocol 1.5) | yes | yes |
+| Send `feedback` items (protocol 1.6) | yes | yes |
 | Send `deploy` items (protocol 1.2) | yes | no |
-| Send `check_in` items (protocol 1.4) | yes | no |
+| Send `check_in` items (protocol 1.5) | yes | no |
 | Send from a page in a browser (the request has an `Origin` header) | no, `403 server_key_in_browser` | yes |
 | Ask the server to fill `user.ip_address` from the client address | yes | yes |
 | Key in the query string | no | yes |
@@ -272,7 +281,7 @@ A browser sends a "simple" request with no preflight when all of these are true:
 - `Content-Type` is `text/plain;charset=UTF-8`.
 - The request has no `Authorization`, no `Content-Encoding` and no custom header.
 
-The browser SDK uses this form by default. The key goes into `?key=`. The protocol version goes into the query too: `?key=mtp_...&protocol=1.3`. The server reads a `text/plain` body on this route as JSON.
+The browser SDK uses this form by default. The key goes into `?key=`. The protocol version goes into the query too: `?key=mtp_...&protocol=1.4`. The server reads a `text/plain` body on this route as JSON.
 
 ### Preflight answers
 
@@ -405,7 +414,7 @@ The server answers `202 Accepted` when the batch has a valid shape and the serve
 
 ```json
 {
-  "protocol": "1.3",
+  "protocol": "1.4",
   "project_id": 12,
   "accepted": 1,
   "rejected": 1,
@@ -513,7 +522,7 @@ Each `202`, `422` and `429` answer has these headers:
 | `RateLimit-Limit` | The limit of the tightest bucket, in items each minute. |
 | `RateLimit-Remaining` | The whole tokens that stay in that bucket. |
 | `RateLimit-Reset` | The seconds until the bucket has one token. |
-| `Mothtrap-Protocol` | The highest protocol version of the server, for example `1.3`. |
+| `Mothtrap-Protocol` | The highest protocol version of the server, for example `1.4`. |
 | `Rustybar-Protocol` | The same value as `Mothtrap-Protocol`. The server sends it until v1.0.0. |
 
 The names are the names of the early IETF draft for rate-limit headers. Many HTTP clients read them.
@@ -695,6 +704,7 @@ A PHP backtrace names each frame with the function that the line calls. An SDK m
 | `extra` | object | no | Free-form data, for example the context array of a Laravel log call. |
 | `fingerprint` | array of strings | no | The grouping override. `{{ default }}` means the default hash. |
 | `modules` | object | no | A map of package name to version. Off by default in the SDKs. |
+| `debug_meta` | object | no | Protocol 1.4. The debug ids of the JavaScript files in the stack. See `debug_meta`. |
 
 ### `message`
 
@@ -795,6 +805,43 @@ An app can set an explicit in-app rule with two options: a list to include and a
 The contract scenario `in_app_rule` tests this rule.
 
 A server SDK sends `context` for each in-app frame with a file that it can read: the line of the frame, at most 5 lines before it and at most 5 lines after it. The app can send fewer lines with an option. A browser SDK does not send `context`. The contract scenarios `exception_basic` (PHP) and `source_context` test it.
+
+### `debug_meta`
+
+Protocol 1.4. A bundler plugin can put a debug id into a JavaScript file and into its source map. The id is a UUID. The field `debugId` of the map and the comment `//# debugId=<id>` of the file hold it, as in the debug id proposal for ECMA-426.
+
+```json
+"debug_meta": {
+  "images": [
+    {
+      "type": "sourcemap",
+      "code_file": "https://shop.example.com/build/assets/app-3f9c2a1b.js",
+      "debug_id": "85314830-023f-4cf1-a267-535f4e37bb17"
+    }
+  ]
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `images` | array | At most 100 images. |
+| `images[].type` | string | `sourcemap`. |
+| `images[].code_file` | string | The file. It is the same text as `abs_path` of the frames of the file, with no query and no fragment. 1 to 1,024 characters. |
+| `images[].debug_id` | string | A lowercase UUID with hyphens. |
+
+An SDK obeys these rules:
+
+- It sends one image for each file that has a debug id and a frame in this event.
+- It sends no image for a file with no frame in this event.
+- If no file of the stack has a debug id, it omits `debug_meta`.
+
+The server obeys these rules:
+
+- It keeps the first 100 images. If two images have the same `code_file`, the first one wins.
+- It drops an image with another `type`, with no `code_file` or with a `debug_id` that is not a UUID. It drops a `debug_meta` with a wrong type. It never refuses the event for this field.
+- It looks for the source map with the debug id first. If no map has the id, it looks for the map with the release.
+
+The grouping does not read `debug_meta`. The contract scenario `debug_ids` tests the rules for an SDK.
 
 ### `breadcrumbs[]`
 
@@ -976,7 +1023,7 @@ The schema is JSON Schema draft 2020-12. The protocol repo has it in `protocol/i
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/amedina068/mothtrap-protocol/raw/main/protocol/ingest-v1.schema.json",
-  "title": "Mothtrap ingest batch, protocol 1.3",
+  "title": "Mothtrap ingest batch, protocol 1.4",
   "type": "object",
   "required": ["sent_at", "sdk", "items"],
   "properties": {
@@ -1092,7 +1139,26 @@ The schema is JSON Schema draft 2020-12. The protocol repo has it in `protocol/i
           "minItems": 1,
           "items": { "type": "string", "maxLength": 200 }
         },
-        "modules": { "$ref": "#/$defs/stringMap" }
+        "modules": { "$ref": "#/$defs/stringMap" },
+        "debug_meta": {
+          "type": "object",
+          "required": ["images"],
+          "properties": {
+            "images": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "required": ["type", "code_file", "debug_id"],
+                "properties": {
+                  "type": { "type": "string", "enum": ["sourcemap"] },
+                  "code_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
+                  "debug_id": { "$ref": "#/$defs/uuid" }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "message": {
@@ -1245,8 +1311,8 @@ All item types use the same batch, the same key and the same answers. A server t
 |---|---|---|---|---|
 | `event` | 1.0 | v0.4.0 | server, browser | Errors and log messages. |
 | `deploy` | 1.2 | v0.6.0 | server | A release went to an environment. |
-| `check_in` | 1.4 | later | server | A cron or a scheduled task started, passed or failed. |
-| `feedback` | 1.5 | later | server, browser | A user wrote what happened. |
+| `check_in` | 1.5 | later | server | A cron or a scheduled task started, passed or failed. |
+| `feedback` | 1.6 | later | server, browser | A user wrote what happened. |
 | `log` | later | not planned | server | Log lines as a product, in the OTel log data model. |
 | `session` | later | not planned | server, browser | Release health (crash-free sessions). |
 | `attachment` | later | not planned | server | A file with an event. |
@@ -1300,9 +1366,9 @@ The server checks a deploy before it accepts it. A deploy with no valid `release
 
 The commit of an event comes from its release only. An event has no commit field. The order is: the commit of a deploy of the release, then a SHA in the release name, then nothing. Thus an app gets commit links when it sends a deploy with a commit, or when it uses the commit SHA as the release name.
 
-### `check_in` (protocol 1.4)
+### `check_in` (protocol 1.5)
 
-This item type is planned. Protocol 1.3 does not have it.
+This item type is planned. Protocol 1.4 does not have it.
 
 ```json
 {
@@ -1326,9 +1392,9 @@ This item type is planned. Protocol 1.3 does not have it.
 - A scheduler task finds a missed run and a run over `max_runtime_minutes`. It writes an `issue_signals` row, so the alerts send it.
 - The Laravel SDK will add a schedule macro: `$schedule->command('orders:import')->daily()->mothtrapMonitor()`.
 
-### `feedback` (protocol 1.5)
+### `feedback` (protocol 1.6)
 
-This item type is planned. Protocol 1.3 does not have it.
+This item type is planned. Protocol 1.4 does not have it.
 
 ```json
 {
@@ -1410,6 +1476,7 @@ Thus `source` is `{"protocol": "rustybar", "endpoint": "batch"}`. The value `rus
 | `contexts.*` (other) | `contexts.*` | Free contexts, for example `framework`, `job`, `command`, `app`. |
 | `trace.*` | `contexts.trace.*` | Lowercase hex. The worker drops a value with a wrong length. |
 | `tags`, `extra`, `fingerprint`, `modules` | same names | |
+| `debug_meta.images[]` | `debug_meta.images[]` | Same fields. The worker drops a bad image. |
 | batch `sdk` | `sdk` | Copied into each event. |
 | (route) | `source` | `{"protocol": "rustybar", "endpoint": "batch"}` |
 
@@ -1453,7 +1520,7 @@ A second hash of all the frames lets an event join its issue when only the in-ap
 | Number | Where | Example |
 |---|---|---|
 | The major version of the protocol | The path | `/api/ingest/v1/` |
-| The minor version of the protocol | The header `Mothtrap-Protocol`, both ways | `1.0`, `1.1`, `1.2`, `1.3` |
+| The minor version of the protocol | The header `Mothtrap-Protocol`, both ways | `1.0`, `1.1`, `1.2`, `1.3`, `1.4` |
 
 The Mothtrap version, for example v0.9.0, and the SDK versions, for example 1.2.3, are separate numbers. Each SDK README gives the oldest protocol minor that it needs and the oldest Mothtrap version that has it.
 
@@ -1481,7 +1548,7 @@ A change to a rule of SDK behavior that changes no request and no answer adds no
 
 ### Rules for unknown data
 
-- The server drops an unknown field. It does not refuse the event. Thus an SDK of protocol 1.3 works with a server of protocol 1.0, and the new fields have no effect. The server counts the dropped fields in a metric.
+- The server drops an unknown field. It does not refuse the event. Thus an SDK of protocol 1.4 works with a server of protocol 1.0, and the new fields have no effect. The server counts the dropped fields in a metric.
 - The server refuses an unknown item type for each item, with `unsupported_item_type`. It does not refuse the batch.
 - An SDK reads `Mothtrap-Protocol` from the answer, or `Rustybar-Protocol` when the answer has no `Mothtrap-Protocol`. It does not send an item type that the server minor version does not have.
 
