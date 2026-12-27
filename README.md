@@ -2,6 +2,8 @@
 
 [Mothtrap](https://github.com/amedina068/mothtrap) is a self-hosted error tracker. It had the name rustybar before protocol 1.1. This repo has the ingest protocol v1 of Mothtrap and its contract suite. The SDKs send errors and log messages with this protocol (`POST /api/ingest/v1/batch`). The PHP and Laravel SDKs can also send deploys.
 
+[Mothtrap server](https://github.com/amedina068/mothtrap) · [Website](https://mothtrap.amedina.me) · [CLI](https://github.com/amedina068/mothtrap-cli)
+
 This repo has:
 
 - the protocol ([`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)) and the JSON Schema of a batch,
@@ -28,7 +30,7 @@ Each SDK repo pins a tag of this repo in its file `.protocol-ref`. The CI of the
 
 ## Versions
 
-The protocol version is 1.4. The current release of each SDK speaks protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
+The protocol version is 1.4. The JavaScript SDKs speak protocol 1.4 from version 0.9. The current releases of the PHP, Laravel and Python SDKs speak protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
 
 | Protocol | First server | What it adds |
 |---|---|---|
