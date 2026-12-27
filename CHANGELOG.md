@@ -4,6 +4,10 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+### Changed
+
+- The text about the user and the request headers gives the defaults of the SDKs of today. By default, the SDKs send the IP address of the client and the user fields that the app gives. They do not send `X-Forwarded-For`. The format does not change.
+
 ## [1.4.0] - 2026-12-26
 
 Protocol 1.4. Mothtrap server v0.12.0 is the first server with it.
