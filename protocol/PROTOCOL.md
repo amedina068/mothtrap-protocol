@@ -866,7 +866,7 @@ The grouping does not read `debug_meta`. The contract scenario `debug_ids` tests
 | `infer_ip` | boolean | The privacy flag. Default false. When true and `ip_address` is missing, the server fills `ip_address` from the client address of the request. |
 | `data` | object | Other fields of the user. |
 
-The SDKs send only `id` by default. `email`, `username`, `name` and the IP address need an option of the app (`send_user_email`, `send_user_ip` and similar). A later server setting "Do not store IP addresses" will remove `ip_address` for a project, also when the SDK sends it.
+By default, the SDKs send the IP address of the client and each field that the app gives for the user. An option of the SDK turns the IP address off (`send_user_ip`, `sendUserIp`). For a user that an integration finds without the app, an SDK sends only `id`. Options add the other fields (`send_user_email` and similar). A later server setting "Do not store IP addresses" will remove `ip_address` for a project, also when the SDK sends it.
 
 ### `request`
 
@@ -881,7 +881,7 @@ The SDKs send only `id` by default. `email`, `username`, `name` and the IP addre
 | `body_omitted` | string | Why the body is missing: `policy`, `too_large`, `binary` or `not_read`. |
 | `env` | object | A map of string to string, for example `REMOTE_ADDR`. Off by default. |
 
-The header allow list: by default, an SDK sends only these headers: `Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id` and `X-Forwarded-For`. The app can add names. The SDK never sends `Authorization`, `Cookie`, `Set-Cookie` or `Proxy-Authorization` unless the app adds them by name. The server scrubber filters these headers in all cases.
+The header allow list: by default, an SDK sends only these headers: `Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent` and `X-Request-Id`. The app can add names, for example `X-Forwarded-For`. The SDK never sends `Authorization`, `Cookie`, `Set-Cookie` or `Proxy-Authorization` unless the app adds them by name. The server scrubber filters these headers in all cases.
 
 The body policy: the option `request_body` has these values.
 
