@@ -108,7 +108,7 @@ These words have one meaning in this file:
 | key | A project key of kind `rustybar` (section 3). It has the scope `server` or `browser`. |
 | SDK | A client library that sends batches, for example `mothtrap/mothtrap-laravel`. |
 | app path | Code that holds a request, a job, a command or an event loop of the app. In PHP, each send of the SDK is on the app path, also in a queue worker. |
-| background sender | Code that sends and does not hold the app. For example: `fetch` in a browser or in Node.js, the worker thread in Python, or a local agent process that gets the events of a PHP app. |
+| background sender | Code that sends and does not hold the app. For example: `fetch` in a browser or in Node.js, the worker thread in Python and Rust, a goroutine in Go, or a local agent process that gets the events of a PHP app. |
 | outage pause | The time after a failed send in which the SDK opens no connection (section 7). |
 | model | The normalized event that the worker writes into `events.payload`. |
 
@@ -160,7 +160,7 @@ An SDK collects items and sends them together. These values are the defaults:
 | SDK type | Send the batch when |
 |---|---|
 | A PHP request (PHP-FPM) | The request ends. The SDK sends after the response, in the `terminate` phase. |
-| A queue worker or a long command (PHP, Node, Python) | 50 items, or 1 MiB of JSON, or 5 seconds since the first item, or the end of a job. |
+| A queue worker, a server process or a long command (PHP, Node, Python, Rust, Go) | 50 items, or 1 MiB of JSON, or 5 seconds since the first item, or the end of a job. |
 | A browser page | 20 items, or 5 seconds, or the `pagehide` event. |
 
 A long-running server SDK can send the first item after a quiet time early, for example after 100 ms. A quiet time is 5 seconds or more with no send. The items that follow use the values of the table. Thus a stop of the process loses fewer items, and a burst makes only one more request.
@@ -169,7 +169,7 @@ On `pagehide`, a browser SDK uses `fetch` with `keepalive: true`. The browser li
 
 ### The queue bound
 
-A long-running SDK (a queue worker, a browser page, Node.js, Python) keeps the items that wait for a send in a queue in memory. A slow server or a loop of errors in the app must not use all the memory of the app. Thus the queue has a bound:
+A long-running SDK (a queue worker, a browser page, Node.js, Python, Rust, Go) keeps the items that wait for a send in a queue in memory. A slow server or a loop of errors in the app must not use all the memory of the app. Thus the queue has a bound:
 
 - The queue has a limit by count and a limit by bytes.
 - The limits count each item that the SDK did not send, each item of a request that has no answer yet, and each item that waits for a retry.
@@ -181,11 +181,11 @@ The contract scenario `queue_overflow` tests these rules.
 
 ### The end of a process
 
-A server SDK installs a handler for an exception that no code catches. In Node.js, it also installs a handler for a promise rejection that no code handles. The handler does these steps:
+A server SDK installs a handler for an exception that no code catches. In Node.js, it also installs a handler for a promise rejection that no code handles. In Rust, the handler is a panic hook. Go has no global handler for a panic, so the SDK gives a function that the app defers in `main` and in its goroutines. The handler does these steps:
 
-1. It captures the error as an event with `mechanism.handled` false. The `mechanism.type` is `onuncaughtexception` or `onunhandledrejection` in Node.js, and `excepthook` in Python.
+1. It captures the error as an event with `mechanism.handled` false. The `mechanism.type` is `onuncaughtexception` or `onunhandledrejection` in Node.js, `excepthook` in Python, and `panic` in Rust and Go.
 2. It sends the queue. It waits 2 seconds at most, and 0 seconds during an outage pause (section 7).
-3. It keeps the behavior of the runtime. If the runtime ends the process, the process ends with the exit code of the runtime, for example 1 in Node.js and in Python. If the app has its own handler that keeps the process alive, the SDK does not end the process.
+3. It keeps the behavior of the runtime. If the runtime ends the process, the process ends with the exit code of the runtime, for example 1 in Node.js and in Python, 101 in Rust and 2 in Go. If the app has its own handler that keeps the process alive, the SDK does not end the process.
 
 The time limit of step 2 applies to each end of a process, also to an end with no error.
 
@@ -373,7 +373,7 @@ A client that is not a browser can forge `Origin`. Thus the list is not a securi
 | `sdk.name` | yes, in `sdk` | `mothtrap.<language>[.<framework>]`, for example `mothtrap.javascript.vue`. Maximum 64 characters. The server also accepts the prefix `rustybar.` of protocol 1.0. |
 | `sdk.version` | SDK must send | Semver of the SDK. |
 | `sdk.integrations` | no | The names of the active integrations. |
-| `sdk.packages` | no | The packages of the SDK, with `composer:`, `npm:` or `pypi:` in front of the name. |
+| `sdk.packages` | no | The packages of the SDK, with `composer:`, `npm:`, `pypi:`, `cargo:` or `go:` in front of the name. For example `cargo:mothtrap` or `go:github.com/amedina068/mothtrap-go`. |
 | `items` | yes | 1 to 100 items. |
 | `items[].type` | yes | `event` in protocol 1.0, and `deploy` from protocol 1.2. Section 12 lists the types. |
 | `items[].id` | SDK must send | A lowercase UUID with hyphens. It is the idempotency key (section 8). For an event, it becomes `event_id`. If it is missing, the server makes a random UUID v4, and the item is not idempotent. |
@@ -685,7 +685,7 @@ A PHP backtrace names each frame with the function that the line calls. An SDK m
 |---|---|---|---|
 | `timestamp` | time | SDK must send | The time of the capture. If it is missing, the worker uses `received_at`. |
 | `level` | string | SDK must send | `debug`, `info`, `warning`, `error`, `critical` or `fatal`. If it is missing or unknown, the level is `error`. |
-| `platform` | string | SDK must send | `php`, `javascript`, `node`, `python` or `other`. Pattern `^[a-z0-9_.-]{1,32}$`. If it is missing, the value is `other`. |
+| `platform` | string | SDK must send | `php`, `javascript`, `node`, `python`, `rust`, `go` or `other`. Pattern `^[a-z0-9_.-]{1,32}$`. If it is missing, the value is `other`. |
 | `message` | object | see note | The log message. The event must have `message`, `exceptions`, or both. |
 | `exceptions` | array | see note | 1 to 10 exceptions, newest first. |
 | `stacktrace` | object | no | `{"frames": [...]}`, newest first. The stack of a message with no exception. |
@@ -722,14 +722,14 @@ A PHP backtrace names each frame with the function that the line calls. An SDK m
 | `message` | string | The message of the exception. Maximum 8,192 characters. |
 | `module` | string | The namespace or the module of the class. |
 | `mechanism` | object | How the SDK captured the exception. |
-| `mechanism.type` | string | Required in `mechanism`. For example `laravel.exception_handler`, `laravel.log`, `php.shutdown`, `onerror`, `onunhandledrejection`, `vue.error_handler`. |
+| `mechanism.type` | string | Required in `mechanism`. For example `laravel.exception_handler`, `laravel.log`, `php.shutdown`, `onerror`, `onunhandledrejection`, `vue.error_handler`, `excepthook`, `panic`. A Rust or Go SDK sends `panic` for each panic, and for no other error. |
 | `mechanism.handled` | boolean | False when the app did not catch the exception. |
 | `mechanism.synthetic` | boolean | True when the SDK made the exception, for example from a PHP fatal error. |
 | `mechanism.data` | object | Free-form data. |
-| `mechanism.source` | string | Protocol 1.3. The attribute of the parent exception that holds this exception, for example `__cause__`, `__context__`, `cause`, `exceptions[0]` or `errors[0]`. Maximum 64 characters. |
+| `mechanism.source` | string | Protocol 1.3. The attribute of the parent exception that holds this exception, for example `__cause__`, `__context__`, `cause`, `source`, `unwrap`, `exceptions[0]` or `errors[0]`. Maximum 64 characters. |
 | `mechanism.exception_id` | integer | Protocol 1.3. The id of this exception in the event: its position in `exceptions`, from 0. |
 | `mechanism.parent_id` | integer | Protocol 1.3. The `exception_id` of the parent exception. |
-| `mechanism.is_exception_group` | boolean | Protocol 1.3. True when the exception is a group of exceptions, for example an `ExceptionGroup` in Python or an `AggregateError` in JavaScript. |
+| `mechanism.is_exception_group` | boolean | Protocol 1.3. True when the exception is a group of exceptions, for example an `ExceptionGroup` in Python, an `AggregateError` in JavaScript or the error of `errors.Join` in Go. |
 | `frames` | array | 0 to 250 frames, newest first. |
 
 Each exception has `type`, `message`, or both.
@@ -759,6 +759,9 @@ In Python, the SDK follows `__cause__` first. If the exception has no cause, the
 | JavaScript | `new Error(message, { cause })` | `cause` |
 | JavaScript | A member of an `AggregateError` | `errors[<index>]` |
 | PHP | `$exception->getPrevious()` | `previous` |
+| Rust | `Error::source()` | `source` |
+| Go | `Unwrap() error` | `unwrap` |
+| Go | A member of `errors.Join`, or of another error with `Unwrap() []error` | `errors[<index>]` |
 
 For example, the code raised a Python `ExceptionGroup` with two members from a `ConnectionError`:
 
@@ -776,6 +779,12 @@ A server of protocol 1.3 copies the four fields into the model (section 13). If 
 The grouping does not change (section 14). It hashes each exception of the list, also each member of a group. Thus a group with other members makes another issue.
 
 The contract scenarios `exception_chain_source` and `exception_group` test these rules.
+
+### The stack of an error in Rust and Go
+
+An error in Rust or in Go keeps no stack. Thus the SDK sends the stack of the capture call, and only the exception with a stack has `frames`. If the error brings its own stack, the SDK sends that stack. For example, an `anyhow` error in Rust or an error with a `StackTrace()` method in Go can bring one. A panic has its exact stack, because the handler runs on the stack of the panic.
+
+An app often captures all its errors in one central error handler. All these errors have the same frames. Thus a Mothtrap server with the platforms `rust` and `go` adds the normalized message of each exception to the default hash of such an event. An exception with the `mechanism.type` `panic` does not get this rule. The SDK sends no `fingerprint` of its own.
 
 ### `frames[]`
 
