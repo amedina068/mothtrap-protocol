@@ -25,12 +25,14 @@ Each SDK is in its own repo. The README of each package has the install steps, t
 | [`@mothtrap/react`](https://www.npmjs.com/package/@mothtrap/react) | [`mothtrap-js/react`](https://github.com/amedina068/mothtrap-js/tree/main/react#readme) | The React 18 and 19 integration: the error boundary, the root error handlers and the Inertia helper. Safe for Inertia SSR. |
 | [`@mothtrap/node`](https://www.npmjs.com/package/@mothtrap/node) | [`mothtrap-js/node`](https://github.com/amedina068/mothtrap-js/tree/main/node#readme) | The Node.js SDK: the process handlers, the scope for each request and the Express-style middleware. |
 | [`mothtrap`](https://pypi.org/project/mothtrap/) | [`mothtrap-python`](https://github.com/amedina068/mothtrap-python#readme) | The Python SDK: the exception hook, the logging handler, and the integrations for WSGI, ASGI (FastAPI and Starlette), Django, Flask, Celery and RQ. |
+| [`mothtrap`](https://crates.io/crates/mothtrap) (Rust) | [`mothtrap-rust`](https://github.com/amedina068/mothtrap-rust#readme) | The Rust SDK: the panic hook, and the integrations for `tracing`, `log`, `tower`, axum and anyhow. |
+| [`github.com/amedina068/mothtrap-go`](https://pkg.go.dev/github.com/amedina068/mothtrap-go) | [`mothtrap-go`](https://github.com/amedina068/mothtrap-go#readme) | The Go SDK: the panic functions, the middleware for `net/http` and Gin, and the `log/slog` handler. |
 
 Each SDK repo pins a tag of this repo in its file `.protocol-ref`. The CI of the SDK repo runs its drivers against the scenarios of that tag.
 
 ## Versions
 
-The protocol version is 1.4. The JavaScript SDKs speak protocol 1.4 from version 0.9. The current releases of the PHP, Laravel and Python SDKs speak protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
+The protocol version is 1.4. The JavaScript SDKs speak protocol 1.4 from version 0.9. The Rust and Go SDKs speak protocol 1.4 from version 0.1, and they do not send `debug_meta`. The current releases of the PHP, Laravel and Python SDKs speak protocol 1.3. The "Support" section of each package README gives the protocol, the runtimes and the oldest server for each SDK version.
 
 | Protocol | First server | What it adds |
 |---|---|---|

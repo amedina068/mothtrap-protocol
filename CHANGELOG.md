@@ -4,6 +4,11 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 
 ## [Unreleased]
 
+### Added
+
+- The texts for the Rust and Go SDKs: the platforms `rust` and `go`, the prefixes `cargo:` and `go:` of `sdk.packages`, the links of their errors, the `mechanism.type` `panic`, the exit codes and the stack of the capture call. The format and the schema do not change.
+- `contract/README.md` gives the drivers `rust-plain`, `rust-abort` and `go-plain`.
+
 ### Changed
 
 - The text about the user and the request headers gives the defaults of the SDKs of today. By default, the SDKs send the IP address of the client and the user fields that the app gives. They do not send `X-Forwarded-For`. The format does not change.

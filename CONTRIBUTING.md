@@ -6,6 +6,8 @@ This repo has the Mothtrap ingest protocol v1, the reference server and the cont
 - [`amedina068/mothtrap-laravel`](https://github.com/amedina068/mothtrap-laravel)
 - [`amedina068/mothtrap-js`](https://github.com/amedina068/mothtrap-js)
 - [`amedina068/mothtrap-python`](https://github.com/amedina068/mothtrap-python)
+- [`amedina068/mothtrap-rust`](https://github.com/amedina068/mothtrap-rust)
+- [`amedina068/mothtrap-go`](https://github.com/amedina068/mothtrap-go)
 
 Report a problem of one SDK in the repo of that SDK. Report a problem of the protocol, the schema or a scenario in this repo.
 
