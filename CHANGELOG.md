@@ -12,6 +12,7 @@ This file lists the changes of each protocol tag. `docs/RELEASING.md` gives the 
 ### Changed
 
 - The text about the user and the request headers gives the defaults of the SDKs of today. By default, the SDKs send the IP address of the client and the user fields that the app gives. They do not send `X-Forwarded-For`. The format does not change.
+- At the end of a process, an SDK that still prepares its events on a background thread can wait 3 seconds more at most (`PROTOCOL.md`, section 2). The limit for the send stays 2 seconds. The format does not change.
 
 ## [1.4.0] - 2026-12-26
 
