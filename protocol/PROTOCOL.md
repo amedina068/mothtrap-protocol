@@ -187,7 +187,7 @@ A server SDK installs a handler for an exception that no code catches. In Node.j
 2. It sends the queue. It waits 2 seconds at most, and 0 seconds during an outage pause (section 7).
 3. It keeps the behavior of the runtime. If the runtime ends the process, the process ends with the exit code of the runtime, for example 1 in Node.js and in Python, 101 in Rust and 2 in Go. If the app has its own handler that keeps the process alive, the SDK does not end the process.
 
-The time limit of step 2 applies to each end of a process, also to an end with no error. There is one exception. If a background thread of the SDK still prepares the events, for example the first stack trace of a Rust program, the SDK can wait 3 seconds more at most. The 2 seconds for the send then start when the events are ready, so the longest wait is 5 seconds. An SDK with no such work keeps the limit of 2 seconds.
+The time limit of step 2 applies to each end of a process, also to an end with no error. There is one exception. If a background thread of the SDK still prepares the events, for example the first stack trace of a Rust program, the SDK can wait 3 seconds more at most. The 2 seconds for the send then start when the events are ready, so the longest wait is 5 seconds. If the preparation takes more than 3 seconds, the rest of it uses the time of the send. During an outage pause, the wait stays 0 seconds. An SDK with no such work keeps the limit of 2 seconds.
 
 The contract scenarios `uncaught_exit_flush` and `unhandled_rejection` test these steps.
 
